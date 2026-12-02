@@ -18,7 +18,8 @@ import {
   makeBody,
   moveBody,
   overlapsSolid,
-  touchesLava,
+  monsterInLava,
+  touchesLavaSide,
 } from './logic';
 
 /** Petit monde 32 × 16 × 32 : sol d'herbe en y = 2 (on marche à y = 3). */
@@ -136,14 +137,22 @@ describe('lave : rebond de l\'enfant', () => {
     expect(v).toEqual({ x: 0, y: LAVA_BOUNCE_VY, z: 0 });
   });
 
-  it('un monstre touche la lave (dessous ou contre)', () => {
+  it('monstre dans la lave : debout dessus, ou projeté contre ; jamais en la longeant', () => {
     const w = flatWorld();
     w.setBlock(10, 2, 10, BlockId.Lava);
     const b = makeBody(0.4, 1);
-    b.x = 10.5; b.y = 3; b.z = 10.5;
-    expect(touchesLava(w, b)).toBe(true);
+    b.x = 10.5; b.y = 3; b.z = 10.5; b.onGround = true;
+    expect(monsterInLava(w, b, false)).toBe(true);
+    b.x = 9.45; // à côté, l'empreinte déborde à peine sur la lave
+    expect(monsterInLava(w, b, false)).toBe(false);
     b.x = 5.5;
-    expect(touchesLava(w, b)).toBe(false);
+    expect(monsterInLava(w, b, true)).toBe(false);
+    // Mur de lave à hauteur du corps : seulement si le monstre a été projeté.
+    w.setBlock(10, 3, 12, BlockId.Lava);
+    b.x = 9.58; b.z = 12.5;
+    expect(touchesLavaSide(w, b)).toBe(true);
+    expect(monsterInLava(w, b, false)).toBe(false);
+    expect(monsterInLava(w, b, true)).toBe(true);
   });
 });
 

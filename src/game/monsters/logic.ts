@@ -60,6 +60,8 @@ export function inSwordCone(kx: number, ky: number, kz: number, yaw: number, mx:
 /** Élan horizontal (blocs / s) et saut (blocs / s) de la poussée : ≈ 1 bloc de recul. */
 export const PUSH_SPEED = 2.4;
 export const PUSH_VY = 4.5;
+/** Attente du monstre après avoir repoussé l'enfant (s). */
+export const CONTACT_COOLDOWN = 2.4;
 /** Directions essayées, en radians autour de la direction « monstre → enfant ». */
 const PUSH_ANGLES: readonly number[] = [0, 0.6, -0.6, 1.2, -1.2, 1.6, -1.6];
 /** Distance (blocs) de la case sondée dans la direction de la poussée. */
@@ -286,14 +288,24 @@ export function overlapsSolid(w: BlockWorld, x: number, y: number, z: number, r:
   return false;
 }
 
-/** La boîte touche-t-elle de la lave (empreinte élargie de 0,05, sous les pieds compris) ? */
-export function touchesLava(w: BlockWorld, b: Body): boolean {
+/**
+ * Monstre dans la lave ? Debout SUR la lave (voir lavaUnderFeet), ou — seulement s'il a été
+ * projeté (`knocked`, coup d'épée) — plaqué contre un mur de lave (boîte élargie de 0,05 au
+ * niveau du corps). Un monstre qui marche le long de la lave n'y tombe donc jamais.
+ */
+export function monsterInLava(w: BlockWorld, b: Body, knocked: boolean): boolean {
+  if (b.onGround && lavaUnderFeet(w, b.x, b.y, b.z, b.r)) return true;
+  return knocked && touchesLavaSide(w, b);
+}
+
+/** La boîte (élargie de 0,05 sur les côtés) touche-t-elle de la lave au niveau du corps ? */
+export function touchesLavaSide(w: BlockWorld, b: Body): boolean {
   const e = 0.05;
   const x1 = Math.floor(b.x + b.r + e);
   const y1 = Math.floor(b.y + b.h - e);
   const z1 = Math.floor(b.z + b.r + e);
   for (let ix = Math.floor(b.x - b.r - e); ix <= x1; ix++) {
-    for (let iy = Math.floor(b.y - e); iy <= y1; iy++) {
+    for (let iy = Math.floor(b.y + e); iy <= y1; iy++) {
       for (let iz = Math.floor(b.z - b.r - e); iz <= z1; iz++) {
         if (w.getBlock(ix, iy, iz) === BlockId.Lava) return true;
       }
