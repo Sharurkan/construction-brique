@@ -14,11 +14,16 @@
       canvas { display: block; }
       button { font-family: inherit; cursor: pointer; }
 
-      #props { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
-      .prop { display: flex; flex-direction: column; align-items: center; min-width: 92px; padding: 5px 12px 6px; border: 0; border-radius: 14px;
-        background: #fff; color: var(--ink); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.18), 0 4px 10px rgba(0, 0, 0, 0.18); }
-      .prop b { font-size: 20px; line-height: 1; }
-      .prop span { font-size: 13px; font-weight: 700; }
+      /* Barre du haut (propositions) + fps + aide, à gauche du panneau latéral : passe sur 2 lignes si l'écran est étroit. */
+      #top { position: fixed; top: 8px; left: 8px; right: 282px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+        pointer-events: none; }
+      #props { align-self: stretch; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+      .prop { pointer-events: auto; display: flex; flex-direction: column; align-items: center; min-width: 70px; padding: 4px 8px 5px; border: 0;
+        border-radius: 13px; background: #fff; color: var(--ink); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.18), 0 4px 10px rgba(0, 0, 0, 0.18); }
+      .prop b { font-size: 18px; line-height: 1; }
+      .prop span { font-size: 12.5px; font-weight: 700; }
+      .prop.classic:not(.on) { background: #f3ecff; }
+      .prop.sep { margin-left: 8px; }
       .prop.on { background: #ffd84a; transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.18); }
 
       #side { position: fixed; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 6px; width: 262px; }
@@ -33,9 +38,9 @@
       #kidlava { background: #ff9a1f; }
       #iconsBtn { background: #c9b6ff; }
 
-      #fps { position: fixed; top: 8px; left: 8px; padding: 4px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.5);
+      #fps { padding: 4px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.5);
         color: #fff; font: 600 13px ui-monospace, monospace; pointer-events: none; max-width: 330px; }
-      #help { position: fixed; top: 70px; left: 8px; color: #fff; font-size: 13px; line-height: 1.35; text-shadow: 0 1px 2px #000; pointer-events: none; }
+      #help { color: #fff; font-size: 13px; line-height: 1.35; text-shadow: 0 1px 2px #000; pointer-events: none; }
 
       /* Bouton rond « frapper », même style que le HUD du jeu (src/ui/styles.css .cb-btn). */
       .cb-btn { position: relative; box-sizing: border-box; margin: 0; padding: 0; border: 4px solid rgba(255, 255, 255, 0.85); border-radius: 50%;
@@ -82,15 +87,20 @@
   </head>
   <body>
     <div id="loading">Les monstres se réveillent…</div>
-    <div id="fps">… fps</div>
-    <div id="help">Glisser : regarder autour<br />Bouton épée (ou Espace) : frapper<br />Épée en main : vue « Yeux enfant »</div>
-
+    <div id="top">
     <div id="props">
       <button class="prop" data-p="A" type="button"><b>A</b><span>Gloup</span></button>
       <button class="prop" data-p="B" type="button"><b>B</b><span>Champi</span></button>
       <button class="prop" data-p="C" type="button"><b>C</b><span>Bouboule</span></button>
       <button class="prop" data-p="D" type="button"><b>D</b><span>Dragonnet</span></button>
-      <button class="prop" data-p="all" type="button"><b>★</b><span>Tous</span></button>
+      <button class="prop classic sep" data-p="E" type="button"><b>E</b><span>Squelette</span></button>
+      <button class="prop classic" data-p="F" type="button"><b>F</b><span>Zombie</span></button>
+      <button class="prop classic" data-p="G" type="button"><b>G</b><span>Fantôme</span></button>
+      <button class="prop classic" data-p="H" type="button"><b>H</b><span>Momie</span></button>
+      <button class="prop sep" data-p="all" type="button"><b>★</b><span>Tous</span></button>
+    </div>
+    <div id="fps">… fps</div>
+    <div id="help">Glisser : regarder autour<br />Bouton épée (ou Espace) : frapper<br />Épée en main : vue « Yeux enfant »</div>
     </div>
 
     <div id="side">
