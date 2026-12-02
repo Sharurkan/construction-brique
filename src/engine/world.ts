@@ -9,12 +9,38 @@ import {
 } from '../core/types';
 import { BLOCKS, BLOCK_COUNT, isValidBlockId } from './blocks';
 import { raycastVoxels, type Vec3Like } from './raycast';
+import {
+  FURNITURE,
+  STATE_OPEN,
+  furnitureCells,
+  furnitureSolid,
+  makeState,
+  partCount,
+  partOffset,
+  stateOpen,
+  statePart,
+  stateRot,
+  type FurnitureDef,
+} from './furniture';
 
 type ChangeListener = (x: number, y: number, z: number, id: BlockId) => void;
+/** Ouverture / fermeture d'un meuble, notifiée pour sa case MAÎTRE. */
+type StateListener = (x: number, y: number, z: number) => void;
 
 /** Table « solide » par id, pour éviter un accès objet dans les boucles chaudes. */
 const SOLID = new Uint8Array(BLOCK_COUNT);
 for (let i = 0; i < BLOCK_COUNT; i++) SOLID[i] = BLOCKS[i as BlockId].solid ? 1 : 0;
+/** Meubles dont la collision dépend de l'état (porte, trappe, portillon) : SOLID = 2. */
+for (const f of Object.values(FURNITURE)) if (f && f.solid === 'closed') SOLID[f.id] = 2;
+
+/** Meuble trouvé par World.furnitureAt : case maître, définition et état de la case maître. */
+export interface FurnitureRef {
+  def: FurnitureDef;
+  x: number;
+  y: number;
+  z: number;
+  state: number;
+}
 
 /**
  * Monde voxel en mémoire. Stockage plat : index = x + sizeX * (z + sizeZ * y).
@@ -33,8 +59,20 @@ export class World implements VoxelWorld {
   readonly chunksZ: number;
   /** Données brutes (lecture directe autorisée, écriture via setBlock / setBlockRaw). */
   readonly data: Uint8Array;
+  /**
+   * États des meubles, même index que `data` (voir engine/furniture.ts) ; 0 pour les blocs
+   * normaux. Écriture via placeFurniture / setFurnitureOpen / load.
+   */
+  readonly states: Uint8Array;
+  /**
+   * Incrémenté à chaque changement EN BLOC (load, clear, génération) : les vues (rendu des
+   * meubles) se reconstruisent alors entièrement.
+   */
+  bulkRevision = 0;
 
   private readonly listeners = new Set<ChangeListener>();
+  private readonly stateListeners = new Set<StateListener>();
+  private statesCache: Uint8Array | null = null;
   /** Chunks à remailler, clé = cx + chunksX * (cz + chunksZ * cy). */
   private readonly dirty = new Set<number>();
   /** Copie des blocs partagée par snapshot(), invalidée à chaque modification. */
@@ -51,6 +89,7 @@ export class World implements VoxelWorld {
     this.chunksY = sizeY / CHUNK_SIZE;
     this.chunksZ = sizeZ / CHUNK_SIZE;
     this.data = new Uint8Array(sizeX * sizeY * sizeZ);
+    this.states = new Uint8Array(sizeX * sizeY * sizeZ);
   }
 
   inBounds(x: number, y: number, z: number): boolean {
@@ -77,7 +116,16 @@ export class World implements VoxelWorld {
     if (y < 0) return true;
     if (x < 0 || z < 0 || x >= this.sizeX || z >= this.sizeZ) return true; // murs invisibles
     if (y >= this.sizeY) return false;
-    return SOLID[this.data[x + this.sizeX * (z + this.sizeZ * y)]] === 1;
+    const i = x + this.sizeX * (z + this.sizeZ * y);
+    const s = SOLID[this.data[i]];
+    if (s === 2) return furnitureSolid(FURNITURE[this.data[i] as BlockId]!, this.states[i]);
+    return s === 1;
+  }
+
+  /** État (octet) de la case ; 0 hors limites. */
+  getState(x: number, y: number, z: number): number {
+    if (!this.inBounds(x, y, z)) return 0;
+    return this.states[x + this.sizeX * (z + this.sizeZ * y)];
   }
 
   /**
@@ -92,11 +140,150 @@ export class World implements VoxelWorld {
     const current = this.data[i] as BlockId;
     if (current === id) return false;
     if (current !== BlockId.Air && !BLOCKS[current].breakable) return false;
+    // Toucher une case de meuble enlève TOUT le meuble (jamais de demi-lit).
+    if (FURNITURE[current]) {
+      this.removeFurniture(x, y, z);
+      if (id === BlockId.Air) return true;
+    }
+    this.write(i, x, y, z, id, 0);
+    return true;
+  }
+
+  /** Écrit une case et son état, marque le chunk et notifie. */
+  private write(i: number, x: number, y: number, z: number, id: BlockId, state: number): void {
     this.data[i] = id;
+    if (this.states[i] !== state) {
+      this.states[i] = state;
+      this.statesCache = null;
+    }
     this.snapshotCache = null;
     this.markBlockDirty(x, y, z);
     for (const cb of this.listeners) cb(x, y, z, id);
+  }
+
+  // ---------- Meubles ----------
+
+  /**
+   * Cases libres pour un meuble : dans le monde, et Air (ou Eau, comme pour un bloc).
+   * `blocked` (optionnel) : refus supplémentaire par case (ex. la case chevauche le joueur).
+   */
+  canPlaceFurniture(
+    x: number, y: number, z: number, id: BlockId, rot: number,
+    blocked?: (x: number, y: number, z: number) => boolean,
+  ): boolean {
+    const f = FURNITURE[id];
+    if (!f) return false;
+    for (const [cx, cy, cz] of furnitureCells(f, x, y, z, rot)) {
+      if (!this.inBounds(cx, cy, cz)) return false;
+      const cur = this.data[this.index(cx, cy, cz)];
+      if (cur !== BlockId.Air && cur !== BlockId.Water) return false;
+      if (blocked?.(cx, cy, cz)) return false;
+    }
     return true;
+  }
+
+  /**
+   * Pose un meuble dont la case maître est (x, y, z), orienté `rot` (voir rotFromYaw).
+   * Toutes les cases doivent être libres (canPlaceFurniture) ; sinon rien n'est posé (false).
+   */
+  placeFurniture(
+    x: number, y: number, z: number, id: BlockId, rot: number, variant = false,
+    blocked?: (x: number, y: number, z: number) => boolean,
+  ): boolean {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(z)) return false;
+    if (!this.canPlaceFurniture(x, y, z, id, rot, blocked)) return false;
+    const f = FURNITURE[id]!;
+    // Case maître en dernier : quand la vue la voit apparaître, tout le meuble est là.
+    const cells = furnitureCells(f, x, y, z, rot);
+    for (let part = cells.length - 1; part >= 0; part--) {
+      const [cx, cy, cz] = cells[part];
+      this.write(this.index(cx, cy, cz), cx, cy, cz, id, makeState(rot, part, false, variant));
+    }
+    return true;
+  }
+
+  /**
+   * Meuble occupant la case (x, y, z) (n'importe laquelle de ses cases), ou null.
+   * La case maître est retrouvée grâce à l'index de case et à l'orientation stockés.
+   */
+  furnitureAt(x: number, y: number, z: number): FurnitureRef | null {
+    if (!this.inBounds(x, y, z)) return null;
+    const i = this.index(x, y, z);
+    const f = FURNITURE[this.data[i] as BlockId];
+    if (!f) return null;
+    const s = this.states[i];
+    const [dx, dy, dz] = partOffset(f, statePart(s), stateRot(s));
+    const mx = x - dx;
+    const my = y - dy;
+    const mz = z - dz;
+    if (!this.inBounds(mx, my, mz)) return null;
+    const mi = this.index(mx, my, mz);
+    if (this.data[mi] !== f.id || statePart(this.states[mi]) !== 0) return null;
+    return { def: f, x: mx, y: my, z: mz, state: this.states[mi] };
+  }
+
+  /**
+   * Enlève le meuble qui occupe (x, y, z) : toutes ses cases redeviennent de l'air. Renvoie le
+   * meuble enlevé, ou null s'il n'y en a pas (une case orpheline est alors vidée seule).
+   */
+  removeFurniture(x: number, y: number, z: number): FurnitureRef | null {
+    if (!this.inBounds(x, y, z)) return null;
+    const i = this.index(x, y, z);
+    const id = this.data[i] as BlockId;
+    if (!FURNITURE[id]) return null;
+    const ref = this.furnitureAt(x, y, z);
+    if (!ref) {
+      this.write(i, x, y, z, BlockId.Air, 0);
+      return null;
+    }
+    // Case maître en premier : la vue retire le meuble dès la première notification.
+    for (const [cx, cy, cz] of furnitureCells(ref.def, ref.x, ref.y, ref.z, stateRot(ref.state))) {
+      if (!this.inBounds(cx, cy, cz)) continue;
+      const ci = this.index(cx, cy, cz);
+      if (this.data[ci] !== id) continue;
+      this.write(ci, cx, cy, cz, BlockId.Air, 0);
+    }
+    return ref;
+  }
+
+  /**
+   * Ouvre / ferme le meuble occupant (x, y, z). Le bit « ouvert » est écrit dans TOUTES ses
+   * cases (la collision est lue case par case). Renvoie false si rien n'a changé.
+   */
+  setFurnitureOpen(x: number, y: number, z: number, open: boolean): boolean {
+    const ref = this.furnitureAt(x, y, z);
+    if (!ref || !ref.def.openable || stateOpen(ref.state) === open) return false;
+    for (const [cx, cy, cz] of furnitureCells(ref.def, ref.x, ref.y, ref.z, stateRot(ref.state))) {
+      if (!this.inBounds(cx, cy, cz)) continue;
+      const ci = this.index(cx, cy, cz);
+      if (this.data[ci] !== ref.def.id) continue;
+      this.states[ci] = open ? this.states[ci] | STATE_OPEN : this.states[ci] & ~STATE_OPEN;
+    }
+    this.statesCache = null;
+    for (const cb of this.stateListeners) cb(ref.x, ref.y, ref.z);
+    return true;
+  }
+
+  /** Appelé après chaque ouverture / fermeture (case maître). Renvoie le désabonnement. */
+  onStateChange(cb: StateListener): () => void {
+    this.stateListeners.add(cb);
+    return () => {
+      this.stateListeners.delete(cb);
+    };
+  }
+
+  /** Copie PARTAGÉE des états (comme snapshot() pour les blocs). Ne pas la modifier. */
+  statesSnapshot(): Uint8Array {
+    if (!this.statesCache) this.statesCache = this.states.slice();
+    return this.statesCache;
+  }
+
+  /** Remet tous les états à zéro (génération d'un monde : aucun meuble). */
+  clearStates(): void {
+    this.states.fill(0);
+    this.statesCache = null;
+    this.snapshotCache = null;
+    this.bulkRevision++;
   }
 
   /**
@@ -105,7 +292,12 @@ export class World implements VoxelWorld {
    */
   setBlockRaw(x: number, y: number, z: number, id: BlockId): void {
     if (!this.inBounds(x, y, z)) return;
-    this.data[x + this.sizeX * (z + this.sizeZ * y)] = id;
+    const i = x + this.sizeX * (z + this.sizeZ * y);
+    this.data[i] = id;
+    if (this.states[i] !== 0) {
+      this.states[i] = 0;
+      this.statesCache = null;
+    }
     this.snapshotCache = null;
   }
 
@@ -113,6 +305,7 @@ export class World implements VoxelWorld {
   clear(): void {
     this.data.fill(BlockId.Air);
     this.snapshotCache = null;
+    this.clearStates();
     this.markAllDirty();
   }
 
@@ -163,16 +356,56 @@ export class World implements VoxelWorld {
     return this.snapshotCache;
   }
 
-  load(data: Uint8Array): void {
+  /**
+   * Charge blocs et états (`states` absent = sauvegarde v1 : tout à zéro). Les états des blocs
+   * normaux sont remis à zéro et les meubles incohérents (case sans sa case maître, sauvegarde
+   * abîmée) sont enlevés : on ne charge jamais un demi-meuble.
+   */
+  load(data: Uint8Array, states?: Uint8Array): void {
     if (data.length !== this.data.length) {
       throw new Error(`Taille de sauvegarde invalide : ${data.length} au lieu de ${this.data.length}`);
     }
+    if (states && states.length !== this.states.length) {
+      throw new Error(`Taille des états invalide : ${states.length} au lieu de ${this.states.length}`);
+    }
+    let furniture = false;
     for (let i = 0; i < data.length; i++) {
       // Valeurs inconnues (sauvegarde corrompue / future) → Air.
-      this.data[i] = data[i] < BLOCK_COUNT ? data[i] : BlockId.Air;
+      const id = data[i] < BLOCK_COUNT ? data[i] : BlockId.Air;
+      this.data[i] = id;
+      const isF = FURNITURE[id as BlockId] !== undefined;
+      this.states[i] = isF && states ? states[i] & 0x7f : 0;
+      if (isF) furniture = true;
     }
+    if (furniture) this.sanitizeFurniture();
     this.snapshotCache = null;
+    this.statesCache = null;
+    this.bulkRevision++;
     this.markAllDirty();
+  }
+
+  /** Vide les cases de meuble dont l'emprise n'est pas complète et cohérente. */
+  private sanitizeFurniture(): void {
+    const { sizeX, sizeZ } = this;
+    for (let i = 0; i < this.data.length; i++) {
+      const f = FURNITURE[this.data[i] as BlockId];
+      if (!f) continue;
+      const x = i % sizeX;
+      const z = Math.floor(i / sizeX) % sizeZ;
+      const y = Math.floor(i / (sizeX * sizeZ));
+      const ref = statePart(this.states[i]) < partCount(f) ? this.furnitureAt(x, y, z) : null;
+      // Toutes les cases du meuble doivent exister, avec le même id et la même orientation.
+      const ok = !!ref && furnitureCells(f, ref.x, ref.y, ref.z, stateRot(ref.state)).every(([cx, cy, cz], part) => {
+        if (!this.inBounds(cx, cy, cz)) return false;
+        const ci = this.index(cx, cy, cz);
+        const cs = this.states[ci];
+        return this.data[ci] === f.id && statePart(cs) === part && stateRot(cs) === stateRot(ref.state);
+      });
+      if (!ok) {
+        this.data[i] = BlockId.Air;
+        this.states[i] = 0;
+      }
+    }
   }
 
   // ---------- Chunks sales ----------

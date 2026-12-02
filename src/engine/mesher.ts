@@ -14,6 +14,7 @@
  */
 import { BlockId, CHUNK_SIZE, type TileKey, type VoxelWorld } from '../core/types';
 import { BLOCKS, BLOCK_COUNT, isCutout, isGem, isWater } from './blocks';
+import { isFurniture } from './furniture';
 import { World } from './world';
 
 /** Sous-ensemble de TextureAtlas utile au mesher (permet des tests sans Three/DOM). */
@@ -72,8 +73,14 @@ const OPAQUE = new Uint8Array(BLOCK_COUNT);
 const TRANS = new Uint8Array(BLOCK_COUNT);
 /** Passe : 0 opaque, 1 découpée (cutout), 2 mélangée (blend), 3 gemme (opaque, matériau à part), 4 eau. */
 const PASS = new Uint8Array(BLOCK_COUNT);
+/**
+ * 1 si le bloc n'est PAS maillé ici (meubles : rendus en InstancedMesh, voir game/furniture/).
+ * Ils sont aussi « transparents » : ils ne cachent aucune face voisine et ne font pas d'AO.
+ */
+const SKIP = new Uint8Array(BLOCK_COUNT);
 for (let id = 1; id < BLOCK_COUNT; id++) {
   const def = BLOCKS[id as BlockId];
+  SKIP[id] = isFurniture(id) ? 1 : 0;
   OPAQUE[id] = def.transparent ? 0 : 1;
   TRANS[id] = def.transparent ? 1 : 0;
   PASS[id] = isWater(id) ? 4 : def.transparent ? (isCutout(id) ? 1 : 2) : isGem(id) ? 3 : 0;
@@ -342,7 +349,7 @@ export function meshChunk(world: VoxelWorld, cx: number, cy: number, cz: number,
             const pi = c[0] + 1 + (c[1] + 1) * P + (c[2] + 1) * P * P;
             const a = pad[pi];
             let key = 0;
-            if (a !== 0) {
+            if (a !== 0 && SKIP[a] === 0) {
               const n = pi + sd;
               const nb = pad[n];
               // Visible si le voisin est de l'air, ou transparent et d'un autre id.

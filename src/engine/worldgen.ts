@@ -118,6 +118,7 @@ export function generateWorld(world: World, seed: number): void {
   const { sizeX, sizeY, sizeZ } = world;
   const data = world.data;
   data.fill(BlockId.Air);
+  world.clearStates(); // aucun meuble dans un monde neuf
   const rand = mulberry32(seed ^ 0x5eed);
 
   const lake = lakeLayout(sizeX, sizeZ, rand);

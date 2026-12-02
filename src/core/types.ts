@@ -47,6 +47,29 @@ export enum BlockId {
    * Aucun écoulement : elle reste là où elle est posée / générée.
    */
   Water,
+  // ---------- Meubles et portes (style « Blocs ») : ids 32 à 51, AJOUTÉS À LA FIN ----------
+  // Chaque case d'un meuble porte l'id du meuble ; son état (orientation, ouvert, case partie…)
+  // est dans le tableau d'états parallèle du monde (voir engine/furniture.ts).
+  BedRed,
+  BedBlue,
+  Wardrobe,
+  Table,
+  ChairRed,
+  ChairYellow,
+  ChairGreen,
+  ChairBlue,
+  Bookshelf,
+  SofaRed,
+  SofaBlue,
+  Lamp,
+  Chest,
+  Plant,
+  Rug,
+  DoorWood,
+  DoorGlass,
+  Trapdoor,
+  Gate,
+  Fence,
 }
 
 /** Clé de tuile dans l'atlas (ex. 'grass_top'). L'atlas final viendra du pack choisi en Phase 2. */
@@ -105,7 +128,8 @@ export interface VoxelWorld extends CollisionWorld {
   onChange(cb: (x: number, y: number, z: number, id: BlockId) => void): () => void;
   /** Copie brute des blocs, index = x + sizeX * (z + sizeZ * y). */
   serialize(): Uint8Array;
-  load(data: Uint8Array): void;
+  /** `states` : tableau d'états des meubles (même index) ; absent = tout à zéro. */
+  load(data: Uint8Array, states?: Uint8Array): void;
 }
 
 // ---------- Entrées / joueur ----------
@@ -129,7 +153,11 @@ export interface PlayerState {
 /** Actions déclenchées par l'interface (boutons, palette). */
 export interface GameActions {
   breakBlock(): void;
-  placeBlock(): void;
+  /**
+   * POSER, ou ouvrir / fermer la porte, le coffre… visé. `repeat` = répétition automatique du
+   * bouton maintenu : elle n'ouvre ni ne ferme rien (une porte ne claque pas en boucle).
+   */
+  placeBlock(repeat?: boolean): void;
   selectBlock(id: BlockId): void;
   /** Déclenché uniquement après l'appui long sur le bouton « nouveau monde ». */
   newWorld(): void;
@@ -141,7 +169,11 @@ export interface GameActions {
 }
 
 // ---------- Sauvegarde ----------
-export const SAVE_VERSION = 1;
+/**
+ * v1 : blocs seuls. v2 : + tableau d'états des meubles (`states`). Une sauvegarde v1 est migrée
+ * au chargement (états à zéro).
+ */
+export const SAVE_VERSION = 2;
 
 export interface SavedWorld {
   version: number;
@@ -151,6 +183,8 @@ export interface SavedWorld {
   seed: number;
   /** Même format que VoxelWorld.serialize(). */
   blocks: Uint8Array;
+  /** États des meubles (orientation, ouvert…), même taille et même index que `blocks` (v2). */
+  states: Uint8Array;
   player: PlayerState;
   selected: BlockId;
   savedAt: number;
@@ -163,7 +197,7 @@ export interface SaveStore {
 }
 
 // ---------- Sons (Phase 2) ----------
-export type SoundName = 'break' | 'place' | 'step' | 'jump' | 'click' | 'select' | 'newWorld' | 'splash';
+export type SoundName = 'break' | 'place' | 'step' | 'jump' | 'click' | 'select' | 'newWorld' | 'splash' | 'open' | 'close';
 export interface SoundPlayer {
   play(name: SoundName, opts?: { blockId?: BlockId }): void;
   /** Doit être appelé sur un geste utilisateur (politique autoplay). */
