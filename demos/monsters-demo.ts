@@ -6,7 +6,7 @@
  * Monstres, mannequin de l'enfant, épée, étoiles et lave : pavés texturés avec les tuiles du jeu
  * (+ lava.png du Voxel Pack), dans UN SEUL InstancedMesh ré-émis à chaque image.
  *
- * Paramètres d'URL : ?p=A|B|C|D|all · ?view=eyes · ?pause · ?icons · ?sword=2
+ * Paramètres d'URL : ?p=A…H|all (minuscules acceptées) · ?view=eyes · ?pause · ?icons · ?sword=2
  */
 import * as THREE from 'three';
 import { WorldRenderer, createAtlasFromImages, type TextureAtlas } from '../src/engine';
@@ -14,7 +14,7 @@ import { ATLAS_TILE_SIZE, loadBlockTextures } from '../src/game/atlas';
 import { createGameSky } from '../src/game/sky/sky';
 import { FurnitureRenderer } from '../src/game/furniture/renderer';
 import { BoxBatch } from './monsters/box-batch';
-import { MONSTERS, SWORD_INFO, emitFlower, emitMonster, emitSword, makePose, type MonsterKind, type SwordVariant } from './monsters/models';
+import { MONSTERS, MONSTER_KINDS, SWORD_INFO, emitFlower, emitMonster, emitSword, makePose, type MonsterKind, type SwordVariant } from './monsters/models';
 import { DOOR, FLOOR, buildWorld, emitLava } from './monsters/scene';
 import { SWING_SECONDS, Sim, swingCurve } from './monsters/sim';
 import { play, setSoundEnabled, unlockAudio } from './monsters/sound';
@@ -57,7 +57,8 @@ resize();
 type View = 'overview' | 'eyes';
 type Proposal = MonsterKind | 'all';
 let view: View = params.get('view') === 'eyes' ? 'eyes' : 'overview';
-let proposal: Proposal = (['A', 'B', 'C', 'D', 'all'] as const).find((p) => p === params.get('p')) ?? 'A';
+const pParam = (params.get('p') ?? '').trim();
+let proposal: Proposal = pParam.toLowerCase() === 'all' ? 'all' : (MONSTER_KINDS.find((k) => k === pParam.toUpperCase()) ?? 'A');
 let autoRotate = !params.has('pause');
 let sword: SwordVariant = params.get('sword') === '2' ? 2 : 1;
 let swordIcon: 'kenney' | 'blocks' = 'kenney';
@@ -72,7 +73,7 @@ let hand: BoxBatch | null = null;
 let world: ReturnType<typeof buildWorld> | null = null;
 
 function roster(p: Proposal): { kind: MonsterKind; color: number }[] {
-  if (p === 'all') return [{ kind: 'A', color: 0 }, { kind: 'B', color: 0 }, { kind: 'C', color: 1 }, { kind: 'D', color: 0 }];
+  if (p === 'all') return MONSTER_KINDS.map((kind) => ({ kind, color: kind === 'C' ? 1 : 0 }));
   return [0, 1, 2].map((color) => ({ kind: p, color }));
 }
 
@@ -266,14 +267,14 @@ let legendPaves = '';
 
 function renderLegend(): void {
   if (!sim) return;
-  const kinds: MonsterKind[] = proposal === 'all' ? ['A', 'B', 'C', 'D'] : [proposal];
+  const kinds: readonly MonsterKind[] = proposal === 'all' ? MONSTER_KINDS : [proposal];
   const count = sim.monsters.length;
   const costs = kinds.map((k) => sim!.pavesPerKind[k] ?? 0);
   legendPaves = costs.join('/');
   const totalPaves = proposal === 'all' ? costs.reduce((a, b) => a + b, 0) : costs[0] * count;
   let head: string;
   if (proposal === 'all') {
-    head = `<b class="t">Tous</b><span>un monstre de chaque proposition : ${kinds.map((k) => `<b>${k}</b> ${MONSTERS[k].name} (${sim!.pavesPerKind[k] ?? '…'} pavés)`).join(' · ')}</span>`;
+    head = `<b class="t">Tous</b><span>un monstre de chaque proposition (pavés) : ${kinds.map((k) => `<b>${k}</b> ${MONSTERS[k].name} ${sim!.pavesPerKind[k] ?? '…'}`).join(' · ')}</span>`;
   } else {
     const m = MONSTERS[proposal];
     head = `<b class="t">${proposal} · ${m.name}</b><span><b>${m.short}</b> — ${m.look}. Couleurs : ${m.colorNames.join(', ')}. ` +
@@ -407,7 +408,7 @@ function loop(): void {
   legendTimer -= dt;
   if (legendTimer <= 0) {
     legendTimer = 1;
-    const kinds: MonsterKind[] = proposal === 'all' ? ['A', 'B', 'C', 'D'] : [proposal];
+    const kinds: readonly MonsterKind[] = proposal === 'all' ? MONSTER_KINDS : [proposal];
     if (kinds.map((k) => sim!.pavesPerKind[k] ?? 0).join('/') !== legendPaves) renderLegend();
   }
   frames++;
