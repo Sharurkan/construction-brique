@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Démo mode monstres – Construction Brique</title>
+    <style>
+      @font-face { font-family: 'Andika'; src: url('/construction-brique/assets/fonts/Andika-Bold.woff2') format('woff2'); font-weight: 700; }
+      @font-face { font-family: 'Andika'; src: url('/construction-brique/assets/fonts/Andika-Regular.woff2') format('woff2'); font-weight: 400; }
+      :root { --ink: #1d2b3a; --cb-red: #ff4f5a; --cb-green: #2fc65a; --cb-blue: #3a8dff; --cb-purple: #9b5cff;
+        --cb-orange: #ff9a1f; --cb-yellow: #ffc61a; --cb-teal: #14b8a6; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #7ec8ff; touch-action: none;
+        user-select: none; -webkit-user-select: none; font-family: 'Andika', system-ui, sans-serif; color: var(--ink); }
+      canvas { display: block; }
+      button { font-family: inherit; cursor: pointer; }
+
+      #props { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+      .prop { display: flex; flex-direction: column; align-items: center; min-width: 92px; padding: 5px 12px 6px; border: 0; border-radius: 14px;
+        background: #fff; color: var(--ink); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.18), 0 4px 10px rgba(0, 0, 0, 0.18); }
+      .prop b { font-size: 20px; line-height: 1; }
+      .prop span { font-size: 13px; font-weight: 700; }
+      .prop.on { background: #ffd84a; transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.18); }
+
+      #side { position: fixed; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 6px; width: 262px; }
+      #side .row { display: flex; gap: 6px; }
+      #side .row > * { flex: 1; }
+      .tool { font-size: 14px; font-weight: 700; padding: 6px 10px; border-radius: 11px; border: 0; background: #fff; color: var(--ink);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); white-space: nowrap; text-align: left; }
+      .tool.on { background: #ffd84a; }
+      #door { background: #fff3d6; }
+      #door.open { background: #ffb15c; }
+      #lava, #kidlava { background: #ff7a3c; color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+      #kidlava { background: #ff9a1f; }
+      #iconsBtn { background: #c9b6ff; }
+
+      #fps { position: fixed; top: 8px; left: 8px; padding: 4px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.5);
+        color: #fff; font: 600 13px ui-monospace, monospace; pointer-events: none; max-width: 330px; }
+      #help { position: fixed; top: 70px; left: 8px; color: #fff; font-size: 13px; line-height: 1.35; text-shadow: 0 1px 2px #000; pointer-events: none; }
+
+      /* Bouton rond « frapper », même style que le HUD du jeu (src/ui/styles.css .cb-btn). */
+      .cb-btn { position: relative; box-sizing: border-box; margin: 0; padding: 0; border: 4px solid rgba(255, 255, 255, 0.85); border-radius: 50%;
+        background: var(--c); background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 55%); color: #fff;
+        box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.22), 0 6px 0 rgba(0, 0, 0, 0.28), 0 8px 18px rgba(0, 0, 0, 0.22); touch-action: none; outline: none;
+        transition: transform 80ms ease-out, box-shadow 80ms ease-out, filter 80ms ease-out; display: flex; align-items: center; justify-content: center; }
+      .cb-btn img { width: 60%; height: 60%; display: block; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.3)); }
+      .cb-btn.blocks img { width: 84%; height: 84%; filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.35)); }
+      .cb-btn.is-pressed, .cb-btn:active { transform: translateY(4px) scale(0.9); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.28), 0 3px 8px rgba(0, 0, 0, 0.2);
+        filter: brightness(1.18) saturate(1.1); border-color: #fff; }
+      #strike { --c: var(--cb-teal); position: fixed; right: 330px; bottom: 26px; width: 100px; height: 100px; }
+      #strikeLab { position: fixed; right: 330px; bottom: 6px; width: 100px; text-align: center; color: #fff; font-weight: 700; font-size: 14px;
+        text-shadow: 0 1px 2px #000; pointer-events: none; }
+
+      #legend { position: fixed; left: 8px; bottom: 8px; width: calc(100% - 470px); max-width: 860px; pointer-events: none; }
+      #legend .head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; padding: 6px 12px; margin-bottom: 6px; border-radius: 12px;
+        background: rgba(255, 255, 255, 0.94); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); font-size: 13.5px; line-height: 1.3; }
+      #legend .head b.t { font-size: 17px; white-space: nowrap; }
+      #legend .head .cost { white-space: nowrap; font-weight: 700; padding: 1px 8px; border-radius: 8px; background: #c9f2cf; color: #11571d; }
+      #legend .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+      .card { background: rgba(255, 255, 255, 0.92); border-radius: 10px; padding: 4px 8px 6px; font-size: 11.5px; line-height: 1.28;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.16); min-width: 0; }
+      .card .n { font-weight: 700; font-size: 13.5px; margin-bottom: 1px; }
+
+      #icons { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(20, 40, 70, 0.45); }
+      #icons.show { display: flex; }
+      #icons .panel { position: relative; width: 980px; max-width: calc(100% - 32px); padding: 16px 22px 18px; border-radius: 22px; background: #fffdf6;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+      #icons h2 { margin: 0 0 4px; font-size: 22px; }
+      #icons h3 { margin: 10px 0 6px; font-size: 17px; }
+      #icons .set { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+      #icons figure { margin: 0; width: 210px; text-align: center; font-size: 12.5px; line-height: 1.3; }
+      #icons figure .cb-btn { width: 130px; height: 130px; margin: 6px auto 10px; }
+      #icons figure b { display: block; font-size: 15px; }
+      #icons .mode { width: 150px; height: 150px; border-radius: 28px; }
+      #icons .mode img { width: 88%; height: 88%; }
+      #icons .note { font-size: 12.5px; color: #4a5a6c; margin-top: 8px; }
+      #iconsClose { position: absolute; top: 12px; right: 14px; font-size: 18px; border: 0; background: #eee; border-radius: 10px; padding: 4px 12px; }
+      .sicon { margin-top: 4px; }
+
+      #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700;
+        color: #fff; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.4); pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <div id="loading">Les monstres se réveillent…</div>
+    <div id="fps">… fps</div>
+    <div id="help">Glisser : regarder autour<br />Bouton épée (ou Espace) : frapper<br />Épée en main : vue « Yeux enfant »</div>
+
+    <div id="props">
+      <button class="prop" data-p="A" type="button"><b>A</b><span>Gloup</span></button>
+      <button class="prop" data-p="B" type="button"><b>B</b><span>Champi</span></button>
+      <button class="prop" data-p="C" type="button"><b>C</b><span>Bouboule</span></button>
+      <button class="prop" data-p="D" type="button"><b>D</b><span>Dragonnet</span></button>
+      <button class="prop" data-p="all" type="button"><b>★</b><span>Tous</span></button>
+    </div>
+
+    <div id="side">
+      <div class="row">
+        <button class="tool view" data-v="overview" type="button">🎥 Ensemble</button>
+        <button class="tool view" data-v="eyes" type="button">👀 Yeux enfant</button>
+      </div>
+      <div class="row">
+        <button class="tool" id="pause" type="button">⏸ Pause orbite</button>
+        <button class="tool" id="sound" type="button">🔊 Son</button>
+      </div>
+      <div class="row">
+        <button class="tool sword" data-s="1" type="button">⚔️ Épée 1</button>
+        <button class="tool sword" data-s="2" type="button">⚔️ Épée 2</button>
+      </div>
+      <button class="tool" id="lava" type="button">🌋 Pousser un monstre dans la lave</button>
+      <button class="tool" id="kidlava" type="button">🤸 L'enfant tombe dans la lave</button>
+      <button class="tool" id="door" type="button">🚪 Ouvrir la porte</button>
+      <button class="tool" id="hide" type="button">🏠 Se cacher dans la maison</button>
+      <button class="tool" id="iconsBtn" type="button">🖼 Icônes proposées</button>
+    </div>
+
+    <button class="cb-btn" id="strike" type="button" aria-label="Frapper"><img alt="" /></button>
+    <div id="strikeLab">FRAPPER</div>
+
+    <div id="legend"></div>
+
+    <div id="icons">
+      <div class="panel">
+        <button id="iconsClose" type="button">✕</button>
+        <h2>Icônes proposées</h2>
+        <h3>Bouton épée (HUD, visible seulement en mode monstres)</h3>
+        <div class="set">
+          <figure>
+            <div class="cb-btn" style="--c: var(--cb-teal)"><img data-icon="kenney-sword" alt="" /></div>
+            <b>1 · Picto Kenney</b>Mobile Controls (CC0), <i>icon_sword.svg</i>, blanc sur pastille turquoise — même famille que les pictos du HUD.
+            <br /><button class="tool sicon" data-i="kenney" type="button">Utiliser</button>
+          </figure>
+          <figure>
+            <div class="cb-btn blocks" style="--c: var(--cb-teal)"><img data-icon="sword1" alt="" /></div>
+            <b>2 · Épée en pavés</b>Mini-rendu du modèle de l'épée 1 (diamant, garde dorée), en couleur comme la pioche du bouton CASSER.
+            <br /><button class="tool sicon" data-i="blocks" type="button">Utiliser</button>
+          </figure>
+          <figure>
+            <div class="cb-btn blocks" style="--c: var(--cb-purple)"><img data-icon="sword2" alt="" /></div>
+            <b>2 bis · Épée longue</b>Mini-rendu de l'épée 2 (lame fine, émeraude dans la garde).
+          </figure>
+        </div>
+        <h3>Choix du mode sur l'écran de départ</h3>
+        <div class="set">
+          <figure>
+            <div class="cb-btn mode" style="--c: var(--cb-green)"><img data-icon="flower" alt="" /></div>
+            <b>Tranquille (par défaut)</b>Fleur en pavés (laine rose, cœur jaune, tige verte) : sans monstres.
+          </figure>
+          <figure>
+            <div class="cb-btn mode" style="--c: var(--cb-purple)"><img data-icon="monster" alt="" /></div>
+            <b>Monstres rigolos</b>Mini-rendu de Gloup (proposition A) : visage rigolo, aucune dent.
+          </figure>
+          <figure>
+            <div class="cb-btn mode" style="--c: var(--cb-orange)"><img data-icon="monsterB" alt="" /></div>
+            <b>Variante B</b>Champi en icône.
+          </figure>
+          <figure>
+            <div class="cb-btn mode" style="--c: var(--cb-blue)"><img data-icon="monsterD" alt="" /></div>
+            <b>Variante D</b>Dragonnet en icône.
+          </figure>
+        </div>
+        <div class="note">Recherche dans les packs Kenney déjà téléchargés : <b>épée</b> trouvée (Mobile Controls <i>icon_sword</i>) ;
+          aucun visage de monstre ni fleur — seul un <i>icon_skull</i> (tête de mort) existe, écarté car effrayant pour 5 ans. Icônes
+          monstre et fleur = mini-rendus des modèles en pavés (tuiles du jeu), à figer en PNG au moment de l'intégration.</div>
+      </div>
+    </div>
+
+    <script type="module" src="./monsters-demo.ts"></script>
+  </body>
+</html>
