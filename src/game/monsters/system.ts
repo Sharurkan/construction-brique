@@ -249,6 +249,18 @@ export class MonsterSystem {
     return true;
   }
 
+  /** Monde changé (nouveau monde, restauration) : tous repartent et réapparaîtront plus tard, loin. */
+  reset(): void {
+    for (let i = 0; i < this.monsters.length; i++) {
+      const m = this.monsters[i];
+      m.alive = false;
+      m.respawn = 1.5 + i * 1.6;
+    }
+    this.swingT = -1;
+    this.pendingHit = false;
+    for (const p of this.parts) p.life = p.max;
+  }
+
   /** Débogage : fait apparaître un monstre (le premier libre, sinon le plus ancien) en (x, y, z). */
   debugSpawn(x: number, y: number, z: number, kind?: MonsterKind): Monster | null {
     const m = this.monsters.find((q) => !q.alive) ?? this.monsters[0];
