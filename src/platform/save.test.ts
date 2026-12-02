@@ -35,6 +35,7 @@ function makeWorld(overrides: Partial<SavedWorld> = {}): SavedWorld {
     sizeZ: sz,
     seed: 1234,
     blocks,
+    states: new Uint8Array(sx * sy * sz),
     player: { position: { x: 48.5, y: 20, z: 48.5 }, yaw: 1.2, pitch: -0.3 },
     selected: 8,
     savedAt: 1_700_000_000_000,
@@ -557,5 +558,95 @@ describe('IndexedDB : enregistrement « joueur seul »', () => {
     await s.savePlayer(makeWorld({ seed: 2, savedAt: 3000 }));
     expect(storage.getItem(EMERGENCY_SAVE_KEY)).toBeNull();
     expect((await s.load())?.seed).toBe(2);
+  });
+});
+
+describe('SAVE_VERSION 2 : états des meubles', () => {
+  /** Monde de jeu avec un lit tourné, une armoire ouverte et une porte « gonds à droite ». */
+  function furnishedWorld(): SavedWorld {
+    const world = new World();
+    world.load(makeWorld().blocks);
+    expect(world.placeFurniture(10, 20, 10, BlockId.BedBlue, 3)).toBe(true);
+    expect(world.placeFurniture(14, 20, 10, BlockId.Wardrobe, 1)).toBe(true);
+    world.setFurnitureOpen(14, 21, 10, true);
+    expect(world.placeFurniture(20, 20, 20, BlockId.DoorWood, 2, true)).toBe(true);
+    return makeWorld({ blocks: world.serialize(), states: world.statesSnapshot().slice(), selected: BlockId.ChairBlue });
+  }
+
+  function expectFurniture(s: SavedWorld): void {
+    const world = new World();
+    world.load(s.blocks, s.states);
+    const bed = world.furnitureAt(11, 20, 10)!; // 2e case du lit (rot 3 → vers +X)
+    expect([bed.x, bed.def.id, bed.state & 3]).toEqual([10, BlockId.BedBlue, 3]);
+    expect(world.furnitureAt(14, 21, 10)!.state & 4).toBe(4); // armoire ouverte
+    expect(world.isSolid(20, 21, 20)).toBe(true); // porte fermée
+    expect(world.furnitureAt(20, 20, 20)!.state & 0x40).toBe(0x40); // gonds à droite
+  }
+
+  it('SAVE_VERSION vaut 2 ; une sauvegarde v2 sans états valides est refusée', () => {
+    expect(SAVE_VERSION).toBe(2);
+    const w = furnishedWorld();
+    expect(validateSavedWorld({ ...w, states: new Uint8Array(3) })).toBeNull();
+    expect(validateSavedWorld({ ...w, states: 'abc' })).toBeNull();
+    expect(validateSavedWorld({ ...w, states: undefined })).toBeNull();
+  });
+
+  it('ancienne sauvegarde v1 (sans états) : migrée, états à zéro, blocs identiques', async () => {
+    const v1: Record<string, unknown> = { ...makeWorld(), version: 1 };
+    delete v1.states;
+    const migrated = validateSavedWorld(v1)!;
+    expect(migrated.version).toBe(2);
+    expect(migrated.states.length).toBe(migrated.blocks.length);
+    expect(migrated.states.every((s) => s === 0)).toBe(true);
+    expect(migrated.blocks).toEqual(v1.blocks);
+    // Écrite telle quelle par l'ancienne version dans IndexedDB.
+    const store = freshIdb();
+    await store.putRaw(structuredClone(v1));
+    const loaded = await store.load();
+    expect(loaded?.version).toBe(2);
+    expect(loaded!.states.every((s) => s === 0)).toBe(true);
+    // Et dans localStorage (RLE + base64, sans champ `states`).
+    const storage = new FakeStorage();
+    const ls = new LocalStorageSaveStore(storage, 'k');
+    ls.saveSync(makeWorld());
+    const raw = JSON.parse(storage.getItem('k')!) as Record<string, unknown>;
+    delete raw.states;
+    raw.version = 1;
+    storage.setItem('k', JSON.stringify(raw));
+    const fromLs = await ls.load();
+    expect(fromLs?.version).toBe(2);
+    expect(fromLs!.states.every((s) => s === 0)).toBe(true);
+  });
+
+  it('aller-retour v2 : IndexedDB, localStorage (RLE), mémoire — orientation et ouverture conservées', async () => {
+    const w = furnishedWorld();
+    const idb = freshIdb();
+    await idb.save(w);
+    expectFurniture((await idb.load())!);
+    const storage = new FakeStorage();
+    const ls = new LocalStorageSaveStore(storage, 'k');
+    await ls.save(w);
+    expect(typeof JSON.parse(storage.getItem('k')!).states).toBe('string');
+    expectFurniture((await ls.load())!);
+    const mem = new MemorySaveStore();
+    await mem.save(w);
+    expectFurniture((await mem.load())!);
+    expect((await mem.load())!.selected).toBe(BlockId.ChairBlue);
+  });
+
+  it('sauvegarde d’urgence, « joueur seul » et monde précédent gardent les états', async () => {
+    const w = furnishedWorld();
+    const storage = new FakeStorage();
+    const store = new EmergencyBackedSaveStore(freshIdb(), storage);
+    expect(store.saveEmergency(w)).toBe(true);
+    expectFurniture((await store.load())!);
+    await store.save(w);
+    await store.savePlayer({ ...w, player: { ...w.player, yaw: 0.5 }, savedAt: w.savedAt + 10 });
+    const merged = (await store.load())!;
+    expect(merged.player.yaw).toBe(0.5);
+    expectFurniture(merged);
+    await store.savePrevious(w);
+    const back = (await store.swapWithPrevious(makeWorld({ savedAt: w.savedAt + 20 })))!;
+    expectFurniture(back);
   });
 });

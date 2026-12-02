@@ -10,6 +10,7 @@ function state(seed = 0): SavedWorld {
     sizeZ: 1,
     seed,
     blocks: new Uint8Array(1),
+    states: new Uint8Array(1),
     player: { position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0 },
     selected: 1,
     savedAt: 0,
