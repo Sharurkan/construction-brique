@@ -34,6 +34,8 @@ export interface InputOptions {
   onScroll?: (delta: 1 | -1) => void;
   /** Touche F : bascule le mode vol. */
   onToggleFly?: () => void;
+  /** Touche E ou clic molette (souris capturée) : frapper avec l'épée (mode monstres). */
+  onStrike?: () => void;
   /** Demande le Pointer Lock au clic souris (PC). Défaut true. */
   pointerLock?: boolean;
 }
@@ -206,6 +208,7 @@ export class InputManager {
       }
       if (e.button === 0) this.opts.onPrimary?.();
       else if (e.button === 2) this.opts.onSecondary?.();
+      else if (e.button === 1) this.opts.onStrike?.();
       return;
     }
 
@@ -269,6 +272,8 @@ export class InputManager {
       this.keyDescend = true;
     } else if (e.code === 'KeyF' && !e.repeat) {
       this.opts.onToggleFly?.();
+    } else if (e.code === 'KeyE') {
+      if (!e.repeat) this.opts.onStrike?.();
     } else {
       const slot = keyToSlot(e.code);
       if (slot !== null && !e.repeat) this.opts.onSlot?.(slot);

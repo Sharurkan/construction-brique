@@ -13,8 +13,8 @@ import { WorldRenderer, createAtlasFromImages, type TextureAtlas } from '../src/
 import { ATLAS_TILE_SIZE, loadBlockTextures } from '../src/game/atlas';
 import { createGameSky } from '../src/game/sky/sky';
 import { FurnitureRenderer } from '../src/game/furniture/renderer';
-import { BoxBatch } from './monsters/box-batch';
-import { MONSTERS, MONSTER_KINDS, SWORD_INFO, emitFlower, emitMonster, emitSword, makePose, type MonsterKind, type SwordVariant } from './monsters/models';
+import { BoxBatch } from '../src/game/monsters/box-batch';
+import { MONSTERS, MONSTER_KINDS, SWORD_INFO, emitFlower, emitMonster, emitSword, makePose, type MonsterKind, type SwordVariant } from '../src/game/monsters/models';
 import { DOOR, FLOOR, buildWorld, emitLava } from './monsters/scene';
 import { SWING_SECONDS, Sim, swingCurve } from './monsters/sim';
 import { play, setSoundEnabled, unlockAudio } from './monsters/sound';

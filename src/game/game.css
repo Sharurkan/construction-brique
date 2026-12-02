@@ -35,6 +35,40 @@
 }
 .cb-start-play svg { width: 55%; height: 55%; display: block; pointer-events: none; }
 .cb-start-play:active { transform: translateY(6px) scale(0.94); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.22); animation: none; }
+.cb-start-col { display: flex; flex-direction: column; align-items: center; gap: min(5vmin, 36px); }
+/* Choix du mode : deux gros boutons à icône (>= 64 px), le mode choisi est cerclé de jaune. */
+.cb-modes { display: flex; gap: min(6vmin, 40px); }
+.cb-mode {
+  width: min(20vmin, 120px);
+  height: min(20vmin, 120px);
+  min-width: 72px;
+  min-height: 72px;
+  padding: 6px;
+  border-radius: 28px;
+  border: 6px solid rgba(255, 255, 255, 0.9);
+  background: #2fc65a linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 55%);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.2), 0 10px 20px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  opacity: 0.72;
+  transform: scale(0.9);
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.cb-mode-calm { background-color: #ffd84a; }
+.cb-mode-monsters { background-color: #9b5cff; }
+.cb-mode[aria-checked='true'] {
+  opacity: 1;
+  transform: scale(1);
+  border-color: #fff;
+  box-shadow: 0 0 0 6px #ffc61a, 0 6px 0 rgba(0, 0, 0, 0.2), 0 10px 20px rgba(0, 0, 0, 0.18);
+}
+.cb-mode:active { transform: translateY(4px) scale(0.92); }
+.cb-mode svg, .cb-mode img { width: 92%; height: 92%; display: block; pointer-events: none; -webkit-user-drag: none; }
+.cb-mode:focus-visible { outline: 4px solid #fff; outline-offset: 4px; }
+.cb-credits-home { border-color: #2fa04f; background: #eafbef; color: #1d6b34; }
 @keyframes cb-breathe {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.07); }

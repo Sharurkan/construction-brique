@@ -45,6 +45,7 @@ Dossier `textures/` (images de 128 × 128 pixels, depuis `PNG/Tiles/`) :
 | bedrock.png | greystone.png |
 | glass_frame.png | glass_frame.png |
 | water.png | water.png |
+| lava.png | lava.png |
 
 Dossier `icons/` : btn_break.png ← `PNG/Items/pick_diamond.png`.
 
@@ -61,6 +62,9 @@ CC0, donc CC0 elle aussi. Le fichier `glass_frame.png` est livré tel quel.
 Eau : la texture `water.png` est livrée telle quelle ; pendant le jeu elle est
 teintée en bleu, rendue semi-transparente et animée (défilement) par le moteur.
 
+Lave : la texture `lava.png` est livrée telle quelle ; pendant le jeu elle est rendue sans
+ombre, un peu plus lumineuse, et animée (défilement et pulsation) par le moteur.
+
 Les petits cubes de la palette sont dessinés avec ces mêmes textures.
 
 Le ciel (nuages, soleil, montgolfières, arc-en-ciel, oiseaux et dragon) est construit
@@ -75,6 +79,12 @@ Voxel Pack (planches, rondins, laine teintée, verre, feuilles, sable, terre, bl
 d'émeraude et de diamant recolorés). Les formes sont assemblées par le code du jeu
 (`src/game/furniture/`) ; aucun modèle 3D ni aucune image n'a été ajouté (CC0, comme les
 tuiles). Leurs petites images de la palette sont dessinées avec ces mêmes pavés.
+
+Les monstres du mode « monstres » (Gloup et ses amis, squelette, zombie, fantôme, momie…),
+l'épée de diamant tenue en main et les étoiles sont construits de la même façon,
+**uniquement avec des pavés** texturés par ces mêmes tuiles, assemblés par
+le code du jeu (`src/game/monsters/`) ; aucun modèle 3D ni aucune image n'a été ajouté. Les
+deux vignettes de choix du mode (fleur et Gloup) sont dessinées avec ces mêmes pavés.
 
 Icône de l'application (`icons/icon-*.png`, `icons/apple-touch-icon-180.png`,
 `favicon.png`) : un cube dessiné avec `grass_top.png` et `grass_side.png` du
@@ -96,6 +106,7 @@ Dossier `icons/` (dessins SVG, depuis `Vector/`) :
 | btn_fullscreen_exit.svg | Icons/icon_size_smaller.svg |
 | btn_sound_on.svg | Icons/icon_sound.svg |
 | btn_sound_off.svg | Icons/icon_sound_disabled.svg |
+| btn_sword.svg | Icons/icon_sword.svg |
 
 ### Game Icons — autres icônes
 

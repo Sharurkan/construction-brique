@@ -8,6 +8,7 @@
   --cb-margin: 16px;
   --cb-big: 100px;     /* SAUTER */
   --cb-action: 92px;   /* CASSER / POSER */
+  --cb-strike: 80px;   /* FRAPPER (mode monstres) */
   --cb-small: 64px;    /* boutons du haut (>= 64 px) */
   --cb-slot: 64px;     /* palette (>= 64 px) */
   --cb-gap: 10px;      /* écart entre blocs de la palette */
@@ -34,7 +35,7 @@
   :root { --cb-big: 92px; --cb-action: 86px; --cb-margin: 12px; --cb-gap: 8px; }
 }
 @media (max-height: 420px) {
-  :root { --cb-big: 72px; --cb-action: 66px; --cb-margin: 8px; --cb-gap: 6px; --cb-top-gap: 10px; --cb-pal-pad: 14px 10px 8px; }
+  :root { --cb-big: 72px; --cb-action: 66px; --cb-strike: 64px; --cb-margin: 8px; --cb-gap: 6px; --cb-top-gap: 10px; --cb-pal-pad: 14px 10px 8px; }
 }
 
 html, body {
@@ -113,6 +114,10 @@ html, body {
 .cb-btn-descend { --c: var(--cb-purple); width: 70px; height: 70px;
   right: calc(var(--cb-big) + 30px); bottom: calc(var(--cb-big) + 30px); border-radius: 50%; }
 .cb-btn-descend[hidden] { display: none; }
+/* FRAPPER (mode monstres) : au-dessus de CASSER, dans la colonne du pouce (rien ne bouge). */
+.cb-btn-strike { --c: var(--cb-teal); width: var(--cb-strike); height: var(--cb-strike);
+  right: calc((var(--cb-big) - var(--cb-strike)) / 2); bottom: calc(var(--cb-big) + var(--cb-action) + 32px); }
+.cb-btn-strike[hidden] { display: none; }
 
 /* Pastille du bloc sélectionné sur le bouton POSER. */
 .cb-place-swatch {

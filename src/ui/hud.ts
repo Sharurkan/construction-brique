@@ -71,6 +71,7 @@ export const BLOCK_LABELS_FR: Readonly<Record<BlockId, string>> = {
   [BlockId.Trapdoor]: 'Trappe',
   [BlockId.Gate]: 'Portillon',
   [BlockId.Fence]: 'Barrière',
+  [BlockId.Lava]: 'Lave',
 };
 
 /** Onglets de la palette : blocs et meubles (icônes seules, aria-label pour l'accessibilité). */
@@ -90,6 +91,8 @@ export interface HudOptions {
   onSoundToggle?: (enabled: boolean) => void;
   /** État initial du bouton son (préférence mémorisée). Défaut true. Ne déclenche pas `onSoundToggle`. */
   initialSoundOn?: boolean;
+  /** Bouton FRAPPER (épée, mode monstres) : un appel par coup (répété si maintenu). */
+  onStrike?: () => void;
   /** Appelé à chaque appui sur un bouton (sons de clic en Phase 2). */
   onButtonPress?: () => void;
   /** Durée de l'appui long « nouveau monde ». Défaut 2000 ms. */
@@ -124,6 +127,7 @@ export class Hud {
   private readonly slots = new Map<BlockId, HTMLButtonElement>();
   private readonly placeSwatch: HTMLSpanElement;
   private readonly descendBtn: HTMLButtonElement;
+  private readonly strikeBtn: HTMLButtonElement;
   private readonly flyBtn: HTMLButtonElement | null = null;
   private readonly newBtn: HTMLButtonElement;
   private readonly ringFill: SVGCircleElement;
@@ -187,13 +191,18 @@ export class Hud {
     this.placeSwatch.className = 'cb-place-swatch';
     this.placeSwatch.setAttribute('aria-hidden', 'true');
     placeBtn.appendChild(this.placeSwatch);
-    cluster.append(this.descendBtn, breakBtn, placeBtn, jumpBtn);
+    // FRAPPER (épée) : au-dessus de CASSER, visible seulement en mode monstres (setStrikeVisible).
+    this.strikeBtn = this.button('strike', 'cb-btn-strike', 'Frapper');
+    this.strikeBtn.hidden = true;
+    cluster.append(this.descendBtn, breakBtn, placeBtn, jumpBtn, this.strikeBtn);
     el.appendChild(cluster);
 
     this.bindRepeat(breakBtn, () => this.actions.breakBlock());
     this.bindRepeat(placeBtn, (repeat) => this.actions.placeBlock(repeat));
     this.bindHold(jumpBtn, (down) => this.opts.onJumpChange?.(down));
     this.bindHold(this.descendBtn, (down) => this.opts.onDescendChange?.(down));
+    // Maintenu : un coup toutes les 300 ms (le jeu ignore un coup pendant le précédent).
+    this.bindRepeat(this.strikeBtn, () => this.opts.onStrike?.());
 
     // ----- Palette (+ onglets blocs / meubles au bout gauche, si meubles) -----
     const bar = document.createElement('div');
@@ -458,6 +467,17 @@ export class Hud {
     // Relâche DESCENDRE seulement à la sortie du vol (pas à chaque appel).
     if (was && !on) this.opts.onDescendChange?.(false);
     this.flyBtn?.setAttribute('aria-pressed', String(on));
+  }
+
+  /** Affiche / masque le bouton FRAPPER (mode monstres seulement). Masqué = relâché. */
+  setStrikeVisible(on: boolean): void {
+    if (!on) this.releaseAllPresses();
+    this.strikeBtn.hidden = !on;
+  }
+
+  /** Bouton FRAPPER affiché ? */
+  get strikeVisible(): boolean {
+    return !this.strikeBtn.hidden;
   }
 
   /**

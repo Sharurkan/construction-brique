@@ -41,7 +41,22 @@ describe('blocs', () => {
     // Meubles et portes : ajoutés à la fin, ids 32 à 51.
     expect(BlockId.BedRed).toBe(32);
     expect(BlockId.Fence).toBe(51);
-    expect(BLOCK_COUNT).toBe(52);
+    // Lave : ajoutée à la fin, après les meubles.
+    expect(BlockId.Lava).toBe(52);
+    expect(BLOCK_COUNT).toBe(53);
+  });
+
+  it('lave : bloc plein (solide, opaque), cassable, dans la palette juste après l\'eau', () => {
+    const b = BLOCKS[BlockId.Lava];
+    expect(b.solid).toBe(true);
+    expect(b.transparent).toBe(false);
+    expect(b.breakable).toBe(true);
+    expect(b.tiles).toEqual({ top: 'lava', side: 'lava', bottom: 'lava' });
+    expect(PALETTE.indexOf(BlockId.Lava)).toBe(PALETTE.indexOf(BlockId.Water) + 1);
+    const w = new World();
+    expect(w.setBlock(3, 5, 3, BlockId.Lava)).toBe(true);
+    expect(w.isSolid(3, 5, 3)).toBe(true);
+    expect(w.setBlock(3, 5, 3, BlockId.Air)).toBe(true);
   });
 
   it('eau : non solide, transparente, cassable, dans la palette (près du sable)', () => {

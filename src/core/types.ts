@@ -70,6 +70,12 @@ export enum BlockId {
   Trapdoor,
   Gate,
   Fence,
+  /**
+   * Lave (id 52) : bloc PLEIN (solide, on ne s'y enfonce jamais), lumineux et animé. Ne coule
+   * pas, ne brûle rien. Marcher dessus fait rebondir l'enfant (aucun dégât) ; un monstre y fait
+   * « pouf » et réapparaît plus loin. Jamais générée : seulement posée par le joueur.
+   */
+  Lava,
 }
 
 /** Clé de tuile dans l'atlas (ex. 'grass_top'). L'atlas final viendra du pack choisi en Phase 2. */
@@ -198,8 +204,17 @@ export interface SaveStore {
 
 // ---------- Sons (Phase 2) ----------
 export type SoundName = 'break' | 'place' | 'step' | 'jump' | 'click' | 'select' | 'newWorld' | 'splash' | 'open' | 'close';
+export interface SoundOptions {
+  blockId?: BlockId;
+  rate?: number;
+  volume?: number;
+}
 export interface SoundPlayer {
-  play(name: SoundName, opts?: { blockId?: BlockId }): void;
+  /**
+   * `rate` : hauteur (1 = normale, multipliée par la petite variation aléatoire) ; `volume` :
+   * 0..1 relatif au volume global (défaut 1). Utilisés par le mode monstres (« boing » grave…).
+   */
+  play(name: SoundName, opts?: SoundOptions): void;
   /** Doit être appelé sur un geste utilisateur (politique autoplay). */
   unlock(): void;
 }

@@ -163,6 +163,7 @@ export class WorldRenderer {
     const t = seconds % 4096;
     this.materials.gem.uniforms.uTime.value = t;
     this.materials.water.uniforms.uTime.value = t;
+    this.materials.setLavaTime(t);
   }
 
   /** Matériaux des chunks (fog = true : un scene.fog s'applique automatiquement). */

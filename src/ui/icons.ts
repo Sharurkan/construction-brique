@@ -14,7 +14,7 @@
 export type IconName =
   | 'break' | 'place' | 'jump' | 'descend' | 'fly'
   | 'newWorld' | 'fullscreen' | 'fullscreenExit'
-  | 'credits' | 'soundOn' | 'soundOff' | 'rotate';
+  | 'credits' | 'soundOn' | 'soundOff' | 'rotate' | 'strike';
 
 /** Chaîne SVG inline (« <svg … ») ou URL d'image. */
 export type IconSource = string;
@@ -49,6 +49,8 @@ export const PROVISIONAL_ICONS: Readonly<Record<IconName, IconSource>> = Object.
   soundOff: svg('<path d="M8 19 H16 L26 10 V38 L16 29 H8 Z"/><path d="M32 18 L42 30 M42 18 L32 30"/>'),
   // Tourner la tablette : tablette en portrait + flèche courbe.
   rotate: svg('<rect x="14" y="4" width="20" height="32" rx="3"/><path d="M8 34 Q8 44 24 44 Q40 44 42 34"/><path d="M36 32 L42 34 L44 28"/>'),
+  // Frapper (mode monstres) : épée.
+  strike: svg('<path d="M38 6 H42 V10 L20 32 L16 28 Z"/><path d="M12 24 L24 36 M10 38 L16 32"/>'),
 });
 
 const current: Record<IconName, IconSource> = { ...PROVISIONAL_ICONS };

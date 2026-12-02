@@ -144,6 +144,29 @@ interface FaceOpts {
   villain?: VillainFace;
 }
 
+// Réglages des visages : constantes de module (aucune allocation pendant le rendu, à chaque image).
+const FACE_A: FaceOpts = { mouthY: 0.2 };
+const FACE_B: FaceOpts = { mouthY: 0.24, cheeks: 0.19 };
+const FACE_C: FaceOpts = { mouthY: 0.36, sulky: true, lids: 0.45 };
+const FACE_D: FaceOpts = { mouthY: 0.06, cheeks: 0.21 };
+const FACE_E: FaceOpts = { mouthY: 0.2, villain: { eye: 0xffd84a, mouth: 'none' } };
+const ZOMBIE_SKIN = 0x9fe0a8;
+const FACE_F: FaceOpts = { mouthY: 0.12, villain: { eye: 0xff4a3a, squint: 0.3, lid: ZOMBIE_SKIN, mouth: 'teeth' } };
+const FACE_G: FaceOpts = { mouthY: 0.36, villain: { eye: 0x241c30, pupil: 0xffe14a, mouth: 'smirk' } };
+const MUMMY_GAP = 0x3a2c2a;
+const FACE_H: FaceOpts = { mouthY: 0.13, villain: { eye: 0xff3a2a, squint: 0.2, lid: MUMMY_GAP, mouth: 'smirk' } };
+/** Pois du chapeau de Champi (x0, y0, z0, x1, y1, z1). */
+const MUSHROOM_DOTS: readonly (readonly [number, number, number, number, number, number])[] = [
+  [-0.27, 0.74, 0.45, -0.13, 0.86, 0.465], [0.15, 0.7, 0.45, 0.29, 0.82, 0.465], // devant
+  [-0.08, 1.04, -0.12, 0.08, 1.06, 0.04], [0.14, 0.92, 0.12, 0.26, 0.94, 0.24], [-0.27, 0.92, -0.28, -0.15, 0.94, -0.16], // dessus
+  [0.45, 0.72, -0.2, 0.465, 0.86, -0.05], [-0.465, 0.74, 0.06, -0.45, 0.88, 0.2], // côtés
+  [-0.1, 0.72, -0.465, 0.06, 0.86, -0.45], // derrière
+];
+/** Ourlet déchiré du t-shirt du zombie. */
+const ZOMBIE_HEM: readonly number[] = [0.33, 0.355, 0.335];
+/** Bagues de la poignée de l'épée 2. */
+const SWORD2_RINGS: readonly number[] = [-0.34, -0.22, -0.1];
+
 /** Bouche de vilain : sourire narquois en coin, ou dents serrées (cartoon, aucune gencive ni sang). */
 function villainMouth(b: BoxBatch, kind: VillainFace['mouth'], my: number, zf: number): void {
   if (kind === 'smirk') {
@@ -167,11 +190,11 @@ function villainMouth(b: BoxBatch, kind: VillainFace['mouth'], my: number, zf: n
  */
 function face(
   b: BoxBatch, p: MonsterPose, zf: number, ey: number, ex: number, ew: number, eh: number, browTint: number,
-  opts: FaceOpts = { mouthY: ey - 0.2 },
+  opts: FaceOpts,
 ): void {
   const d = 0.03;
   const villain = opts.villain;
-  for (const s of [-1, 1]) {
+  for (let s = -1; s <= 1; s += 2) {
     const cx = s * ex;
     if (p.blink) {
       b.cbox(cx, ey - eh * 0.15, zf + d / 2, ew, 0.035, d, W, INK);
@@ -223,7 +246,7 @@ function face(
     b.cbox(0, my, zf + 0.02, 0.09, 0.07, 0.03, W, INK);
   }
   const ck = opts.cheeks ?? ex + ew * 0.55;
-  for (const s of [-1, 1]) b.cbox(s * ck, my + 0.04, zf + 0.015, 0.08, 0.045, 0.03, W, CHEEK);
+  for (let s = -1; s <= 1; s += 2) b.cbox(s * ck, my + 0.04, zf + 0.015, 0.08, 0.045, 0.03, W, CHEEK);
 }
 
 /** Étoiles d'étourdissement qui tournent au-dessus de la tête (après un coup d'épée). */
@@ -252,7 +275,7 @@ function slime(b: BoxBatch, p: MonsterPose): void {
   b.box(-0.43, 0, -0.43, 0.43, 0.08, 0.43, W, shade(c, 0.78));
   b.box(-0.3, H, -0.25, 0.05, H + 0.03, 0.1, W, mix(c, 0xffffff, 0.6));
   b.box(-0.36, 0.48, 0.42, -0.28, 0.62, 0.435, W, mix(c, 0xffffff, 0.7));
-  face(b, p, 0.42, 0.42, 0.17, 0.2, 0.24, shade(c, 0.42), { mouthY: 0.2 });
+  face(b, p, 0.42, 0.42, 0.17, 0.2, 0.24, shade(c, 0.42), FACE_A);
   b.pop();
   dizzyStars(b, p, H * sy + 0.2);
 }
@@ -264,7 +287,7 @@ function mushroom(b: BoxBatch, p: MonsterPose): void {
   const sw = Math.sin(p.walk);
   const amp = p.speed;
   // Pieds qui trottinent (planches foncées).
-  for (const s of [-1, 1]) {
+  for (let s = -1; s <= 1; s += 2) {
     const ph = s * sw * amp;
     const lift = Math.max(0, -s * Math.cos(p.walk)) * 0.07 * amp;
     b.box(s * 0.13 - 0.09, lift, -0.12 + ph * 0.1, s * 0.13 + 0.09, lift + 0.12, 0.14 + ph * 0.1, 'planks', 0x8a5a3a);
@@ -273,23 +296,20 @@ function mushroom(b: BoxBatch, p: MonsterPose): void {
   b.push().translate(0, 0.12, 0).rotZ(sw * 0.13 * amp).translate(0, -0.12, 0);
   b.box(-0.25, 0.12, -0.24, 0.25, 0.62, 0.24, W, stem);
   // Petits bras qui se balancent.
-  for (const s of [-1, 1]) {
+  for (let s = -1; s <= 1; s += 2) {
     b.push().translate(s * 0.27, 0.48, 0).rotX(s * sw * 0.6 * amp);
     b.box(-0.04, -0.17, -0.05, 0.04, 0, 0.05, W, stem);
     b.pop();
   }
-  face(b, p, 0.24, 0.42, 0.11, 0.13, 0.16, 0x7a4a2a, { mouthY: 0.24, cheeks: 0.19 });
+  face(b, p, 0.24, 0.42, 0.11, 0.13, 0.16, 0x7a4a2a, FACE_B);
   // Chapeau à pois.
   b.box(-0.46, 0.6, -0.46, 0.46, 0.66, 0.46, W, mix(c, 0xffffff, 0.35)); // bord clair dessous
   b.box(-0.45, 0.66, -0.45, 0.45, 0.92, 0.45, W, c);
   b.box(-0.31, 0.92, -0.31, 0.31, 1.04, 0.31, W, c);
-  const dots: [number, number, number, number, number, number][] = [
-    [-0.27, 0.74, 0.45, -0.13, 0.86, 0.465], [0.15, 0.7, 0.45, 0.29, 0.82, 0.465], // devant
-    [-0.08, 1.04, -0.12, 0.08, 1.06, 0.04], [0.14, 0.92, 0.12, 0.26, 0.94, 0.24], [-0.27, 0.92, -0.28, -0.15, 0.94, -0.16], // dessus
-    [0.45, 0.72, -0.2, 0.465, 0.86, -0.05], [-0.465, 0.74, 0.06, -0.45, 0.88, 0.2], // côtés
-    [-0.1, 0.72, -0.465, 0.06, 0.86, -0.45], // derrière
-  ];
-  for (const d of dots) b.box(d[0], d[1], d[2], d[3], d[4], d[5], W, 0xffffff, FX_NORMAL, 1.05);
+  for (let i = 0; i < MUSHROOM_DOTS.length; i++) {
+    const d = MUSHROOM_DOTS[i];
+    b.box(d[0], d[1], d[2], d[3], d[4], d[5], W, 0xffffff, FX_NORMAL, 1.05);
+  }
   b.pop();
   dizzyStars(b, p, 1.2);
 }
@@ -311,7 +331,7 @@ function cloud(b: BoxBatch, p: MonsterPose): void {
     const dy = 0.04 * Math.sin(p.t * 4 + i * 1.7);
     b.box(x - 0.12, 0.06 + dy, -0.2, x + 0.12, 0.22, 0.2, W, i === 1 ? c : c2);
   }
-  face(b, p, 0.3, 0.55, 0.15, 0.15, 0.13, shade(mix(c, 0x5a4a8a, 0.6), 0.9), { mouthY: 0.36, sulky: true, lids: 0.45 });
+  face(b, p, 0.3, 0.55, 0.15, 0.15, 0.13, shade(mix(c, 0x5a4a8a, 0.6), 0.9), FACE_C);
   // Bras croisés (boudeur !).
   b.push().translate(0, 0.27, 0.33);
   b.push().rotZ(0.35);
@@ -332,7 +352,7 @@ function dragon(b: BoxBatch, p: MonsterPose): void {
   const sw = Math.sin(p.walk);
   const amp = p.speed;
   // Pattes courtes.
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+  for (let sx = -1; sx <= 1; sx += 2) for (let sz = -1; sz <= 1; sz += 2) {
     const lift = Math.max(0, sx * sz * sw) * 0.07 * amp;
     b.box(sx * 0.2 - 0.08, lift, sz * 0.17 - 0.08, sx * 0.2 + 0.08, lift + 0.18, sz * 0.17 + 0.08, W, dark);
   }
@@ -341,7 +361,7 @@ function dragon(b: BoxBatch, p: MonsterPose): void {
   b.box(-0.2, 0.2, 0.3, 0.2, 0.58, 0.33, W, belly);
   // Ailes (fines, battent vite de temps en temps).
   const flap = 0.35 + 0.45 * Math.max(0, Math.sin(p.t * 9)) * (Math.sin(p.t * 0.9) > 0.3 ? 1 : 0.15);
-  for (const s of [-1, 1]) {
+  for (let s = -1; s <= 1; s += 2) {
     b.push().translate(s * 0.27, 0.6, -0.08).rotZ(s * flap);
     b.box(s > 0 ? 0 : -0.3, -0.02, -0.14, s > 0 ? 0.3 : 0, 0.02, 0.12, W, light);
     b.box(s > 0 ? 0.2 : -0.3, -0.03, -0.14, s > 0 ? 0.3 : -0.2, 0.03, 0.04, W, dark);
@@ -363,10 +383,10 @@ function dragon(b: BoxBatch, p: MonsterPose): void {
   b.box(-0.17, 0.02, 0.24, 0.17, 0.18, 0.4, W, light); // museau
   b.box(-0.1, 0.12, 0.4, -0.05, 0.16, 0.41, W, INK); // narines
   b.box(0.05, 0.12, 0.4, 0.1, 0.16, 0.41, W, INK);
-  for (const s of [-1, 1]) {
+  for (let s = -1; s <= 1; s += 2) {
     b.box(s * 0.16 - 0.04, 0.44, -0.08, s * 0.16 + 0.04, 0.58, 0.0, 'gold_block', 0xfff3c0); // cornes
   }
-  face(b, p, 0.24, 0.3, 0.12, 0.14, 0.17, dark, { mouthY: 0.06, cheeks: 0.21 });
+  face(b, p, 0.24, 0.3, 0.12, 0.14, 0.17, dark, FACE_D);
   b.pop();
   b.pop();
   dizzyStars(b, p, 1.25);
@@ -381,7 +401,7 @@ function skeleton(b: BoxBatch, p: MonsterPose): void {
   const sw = Math.sin(p.walk);
   const amp = p.speed;
   // Jambes-os + pieds ronds.
-  for (const s of [-1, 1]) {
+  for (let s = -1; s <= 1; s += 2) {
     b.push().translate(s * 0.1, 0.34, 0).rotX(s * sw * 0.6 * amp);
     b.box(-0.035, -0.28, -0.035, 0.035, 0, 0.035, W, bone);
     b.box(-0.07, -0.34, -0.06, 0.07, -0.27, 0.1, W, bone);
@@ -394,7 +414,7 @@ function skeleton(b: BoxBatch, p: MonsterPose): void {
   b.cbox(0, 0.47, 0, 0.3, 0.045, 0.16, W, bone); // côtes
   b.cbox(0, 0.56, 0, 0.26, 0.045, 0.15, W, bone);
   // Bras gauche qui balance, bras droit levé : il secoue le poing.
-  for (const s of [-1, 1]) {
+  for (let s = -1; s <= 1; s += 2) {
     b.push().translate(s * 0.17, 0.6, 0);
     if (s > 0) b.rotZ(2.3 + 0.2 * Math.sin(p.t * 11)).rotX(-0.3);
     else b.rotX(sw * 0.7 * amp - 0.2).rotZ(-0.25);
@@ -404,7 +424,7 @@ function skeleton(b: BoxBatch, p: MonsterPose): void {
   }
   // Nœud papillon de vilain.
   b.cbox(0, 0.6, 0.15, 0.07, 0.07, 0.05, W, shade(bow, 0.75));
-  for (const s of [-1, 1]) {
+  for (let s = -1; s <= 1; s += 2) {
     b.push().translate(s * 0.09, 0.6, 0.14).rotZ(s * 0.25);
     b.cbox(0, 0, 0, 0.13, 0.11, 0.04, W, bow);
     b.pop();
@@ -413,7 +433,7 @@ function skeleton(b: BoxBatch, p: MonsterPose): void {
   b.push().translate(0, 0.66, 0).rotX(0.12).rotZ(0.05 * Math.sin(p.t * 1.7));
   b.box(-0.31, 0.12, -0.27, 0.31, 0.6, 0.27, W, bone);
   b.box(-0.25, 0.6, -0.21, 0.25, 0.66, 0.21, W, bone); // dessus arrondi
-  for (const s of [-1, 1]) b.cbox(s * 0.13, 0.39, 0.275, 0.22, 0.2, 0.01, W, socket); // orbites sombres
+  for (let s = -1; s <= 1; s += 2) b.cbox(s * 0.13, 0.39, 0.275, 0.22, 0.2, 0.01, W, socket); // orbites sombres
   b.cbox(0, 0.25, 0.278, 0.07, 0.05, 0.012, W, socket); // petit nez
   // Mâchoire qui claque (par rafales) : dents serrées blanches, intérieur sombre quand elle s'ouvre.
   const clack = Math.max(0, Math.sin(p.t * 9)) * (Math.sin(p.t * 1.3) > 0.2 ? 0.3 : 0.05);
@@ -423,9 +443,7 @@ function skeleton(b: BoxBatch, p: MonsterPose): void {
   b.box(-0.18, -0.06, 0.43, 0.18, -0.005, 0.445, W, 0xfffbea); // rangée de dents
   b.box(-0.006, -0.06, 0.445, 0.006, -0.005, 0.452, W, socket);
   b.pop();
-  face(b, p, 0.28, 0.39, 0.13, 0.15, 0.14, 0x4a2a2a, {
-    mouthY: 0.2, villain: { eye: 0xffd84a, mouth: 'none' },
-  });
+  face(b, p, 0.28, 0.39, 0.13, 0.15, 0.14, 0x4a2a2a, FACE_E);
   b.pop();
   b.pop();
   dizzyStars(b, p, 1.45);
@@ -434,12 +452,12 @@ function skeleton(b: BoxBatch, p: MonsterPose): void {
 // ---------- F. Zombie grognon (yeux rouges plissés, dents serrées, bras qui attrapent) ----------
 function zombie(b: BoxBatch, p: MonsterPose): void {
   const shirt = MONSTERS.F.colors[p.color];
-  const skin = 0x9fe0a8;
+  const skin = ZOMBIE_SKIN;
   const skinD = shade(skin, 0.72);
   const sw = Math.sin(p.walk);
   const amp = p.speed;
   // Pas lourds et décidés.
-  for (const s of [-1, 1]) {
+  for (let s = -1; s <= 1; s += 2) {
     b.push().translate(s * 0.1, 0.3, 0).rotX(s * sw * 0.5 * amp);
     b.box(-0.075, -0.24, -0.075, 0.075, 0, 0.075, W, skin);
     b.box(-0.085, -0.3, -0.09, 0.085, -0.22, 0.12, W, 0x5a3a2a);
@@ -451,11 +469,10 @@ function zombie(b: BoxBatch, p: MonsterPose): void {
   b.box(-0.19, 0.26, -0.13, 0.19, 0.4, 0.13, W, 0x8a5a3a); // short
   b.box(-0.2, 0.38, -0.14, 0.2, 0.68, 0.14, W, shirt);
   // Ourlet déchiré en dents + pièce rapiécée.
-  const hem = [0.33, 0.355, 0.335];
-  for (let i = 0; i < 3; i++) b.box(-0.19 + i * 0.13, hem[i], -0.145, -0.07 + i * 0.13, 0.39, 0.145, W, shirt);
+  for (let i = 0; i < 3; i++) b.box(-0.19 + i * 0.13, ZOMBIE_HEM[i], -0.145, -0.07 + i * 0.13, 0.39, 0.145, W, shirt);
   b.cbox(0.08, 0.55, 0.142, 0.1, 0.1, 0.01, W, shade(shirt, 0.7));
   // Bras tendus qui veulent attraper (montent et descendent en alternance).
-  for (const s of [-1, 1]) {
+  for (let s = -1; s <= 1; s += 2) {
     b.push().translate(s * 0.25, 0.62, 0).rotX(-1.75 + s * 0.22 * Math.sin(p.t * 3.2));
     b.box(-0.065, -0.18, -0.065, 0.065, 0.02, 0.065, W, shirt);
     b.box(-0.06, -0.42, -0.06, 0.06, -0.17, 0.06, W, skin);
@@ -466,9 +483,7 @@ function zombie(b: BoxBatch, p: MonsterPose): void {
   b.box(-0.3, 0, -0.27, 0.3, 0.54, 0.27, W, skin);
   b.box(-0.2, 0.54, -0.18, 0.05, 0.6, 0.1, W, skinD);
   b.box(0.02, 0.54, -0.1, 0.1, 0.68, -0.02, W, skinD);
-  face(b, p, 0.27, 0.31, 0.13, 0.16, 0.15, shade(skin, 0.38), {
-    mouthY: 0.12, villain: { eye: 0xff4a3a, squint: 0.3, lid: skin, mouth: 'teeth' },
-  });
+  face(b, p, 0.27, 0.31, 0.13, 0.16, 0.15, shade(skin, 0.38), FACE_F);
   b.pop();
   b.pop();
   dizzyStars(b, p, 1.4);
@@ -492,14 +507,12 @@ function ghost(b: BoxBatch, p: MonsterPose): void {
     b.box(x - 0.09, 0.22 - len, -0.3, x + 0.09, 0.23, 0.3, W, i % 2 ? cD : c);
   }
   // Bras levés pour faire « BOUH ! », qui s'agitent.
-  for (const s of [-1, 1]) {
+  for (let s = -1; s <= 1; s += 2) {
     b.push().translate(s * 0.36, 0.55, 0.05).rotZ(s * (1.05 + 0.25 * Math.sin(p.t * 4 + s)));
     b.box(s > 0 ? 0 : -0.2, -0.065, -0.08, s > 0 ? 0.2 : 0, 0.065, 0.08, W, c);
     b.pop();
   }
-  face(b, p, 0.32, 0.58, 0.14, 0.17, 0.17, 0x3a3a68, {
-    mouthY: 0.36, villain: { eye: 0x241c30, pupil: 0xffe14a, mouth: 'smirk' },
-  });
+  face(b, p, 0.32, 0.58, 0.14, 0.17, 0.17, 0x3a3a68, FACE_G);
   b.pop();
   dizzyStars(b, p, 1.5);
 }
@@ -508,10 +521,10 @@ function ghost(b: BoxBatch, p: MonsterPose): void {
 function mummy(b: BoxBatch, p: MonsterPose): void {
   const c = MONSTERS.H.colors[p.color];
   const cD = shade(c, 0.84);
-  const gap = 0x3a2c2a;
+  const gap = MUMMY_GAP;
   const sw = Math.sin(p.walk);
   const amp = p.speed;
-  for (const s of [-1, 1]) {
+  for (let s = -1; s <= 1; s += 2) {
     b.push().translate(s * 0.11, 0.26, 0).rotX(s * sw * 0.5 * amp);
     b.box(-0.09, -0.26, -0.09, 0.09, 0, 0.1, W, c);
     b.pop();
@@ -525,7 +538,7 @@ function mummy(b: BoxBatch, p: MonsterPose): void {
   b.cbox(0, 0, 0, 0.47, 0.05, 0.32, W, cD);
   b.pop();
   // Bras tendus pour attraper, qui « griffent » l'air en alternance (sans griffes).
-  for (const s of [-1, 1]) {
+  for (let s = -1; s <= 1; s += 2) {
     b.push().translate(s * 0.27, 0.58, 0).rotX(-1.5 - 0.25 * Math.max(0, Math.sin(p.t * 3 + s * 1.5)));
     b.box(-0.06, -0.34, -0.06, 0.06, 0.02, 0.06, W, c);
     b.pop();
@@ -538,9 +551,7 @@ function mummy(b: BoxBatch, p: MonsterPose): void {
   b.pop().push().translate(0, 0.1, 0).rotZ(-0.08);
   b.cbox(0, 0, 0, 0.63, 0.06, 0.57, W, cD);
   b.pop();
-  face(b, p, 0.28, 0.3, 0.13, 0.15, 0.14, shade(c, 0.45), {
-    mouthY: 0.13, villain: { eye: 0xff3a2a, squint: 0.2, lid: gap, mouth: 'smirk' },
-  });
+  face(b, p, 0.28, 0.3, 0.13, 0.15, 0.14, shade(c, 0.45), FACE_H);
   // Bandelette glissée sur l'œil gauche : l'œil rouge dépasse en dessous.
   b.push().translate(-0.12, 0.34, 0.345).rotZ(0.5);
   b.cbox(0, 0, 0, 0.32, 0.08, 0.02, W, c);
@@ -599,7 +610,7 @@ export function emitSword(b: BoxBatch, v: SwordVariant): void {
   } else {
     b.cbox(0, -0.46, 0, 0.12, 0.12, 0.12, D, 0xffffff, FX_DIAMOND);
     b.box(-0.042, -0.42, -0.042, 0.042, 0, 0.042, 'log_side');
-    for (const y of [-0.34, -0.22, -0.1]) b.box(-0.05, y, -0.05, 0.05, y + 0.035, 0.05, 'planks', 0x8a5a3a);
+    for (let i = 0; i < SWORD2_RINGS.length; i++) b.box(-0.05, SWORD2_RINGS[i], -0.05, 0.05, SWORD2_RINGS[i] + 0.035, 0.05, 'planks', 0x8a5a3a);
     b.box(-0.24, 0, -0.06, 0.24, 0.08, 0.06, 'gold_block');
     b.box(-0.3, 0.02, -0.05, -0.22, 0.2, 0.05, 'gold_block');
     b.box(0.22, 0.02, -0.05, 0.3, 0.2, 0.05, 'gold_block');
@@ -625,7 +636,7 @@ const SKIN = 0xffd3ad;
 export function emitKid(b: BoxBatch, p: KidPose): void {
   const sw = Math.sin(p.walk) * p.speed;
   // Jambes (laine bleue « jean »), chaussures.
-  for (const s of [-1, 1]) {
+  for (let s = -1; s <= 1; s += 2) {
     b.push().translate(s * 0.11, 0.72, 0).rotX(s * sw * 0.7);
     b.box(-0.09, -0.62, -0.09, 0.09, 0, 0.09, W, 0x3f6fd8);
     b.box(-0.1, -0.72, -0.11, 0.1, -0.62, 0.13, W, 0x5a3a2a);

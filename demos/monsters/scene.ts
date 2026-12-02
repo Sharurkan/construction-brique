@@ -9,8 +9,8 @@
  */
 import { BlockId } from '../../src/core/types';
 import { World } from '../../src/engine';
-import type { BoxBatch } from './box-batch';
-import { FX_LAVA } from './box-batch';
+import type { BoxBatch } from '../../src/game/monsters/box-batch';
+import { FX_LAVA } from '../../src/game/monsters/box-batch';
 
 export const SIZE = 32;
 export const FLOOR = 3;

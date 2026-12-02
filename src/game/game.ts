@@ -43,14 +43,21 @@ import { applyUiAssets } from './uiAssets';
 import { SOUNDS } from '../assets/manifest';
 import { BlockHighlight } from './highlight';
 import { BreakParticles } from './particles';
-import { CreditsPanel, isStartScreenVisible, showNoWebGlScreen, showStartScreen } from './screens';
+import { CreditsPanel, isStartScreenVisible, setStartScreenModeIcons, showNoWebGlScreen, showStartScreen } from './screens';
 import { CREDITS_TEXT } from './credits';
 import { DebugOverlay } from './debug';
 import { PixelRatioAdjuster } from './pixelRatio';
 import { createGameSky } from './sky/sky';
 import { UNDERWATER_COLOR, UnderwaterTint } from './underwater';
+import { loadMode, saveMode, type GameMode } from './mode';
+import { lavaBounce, lavaUnderFeet } from './monsters/logic';
+import { MonsterSystem, type PlaySound } from './monsters/system';
+import { renderModeIcons } from './monsters/icons';
+import { PLAYER_WIDTH } from '../player/player';
 
 const UNDERWATER_CLEAR = new THREE.Color(UNDERWATER_COLOR);
+/** Délai minimal entre deux rebonds sur la lave (un seul son par rebond). */
+const LAVA_BOUNCE_COOLDOWN = 0.3;
 
 const SKY = 0x7ec8ff;
 /** Portée de la main (blocs). */
@@ -111,7 +118,31 @@ export async function startGame(app: HTMLElement): Promise<void> {
   // Filet de sécurité si le geste arrive ailleurs que sur le bouton « jouer ».
   // pointerup (pas pointerdown) : c'est lui qui active le geste utilisateur au toucher.
   window.addEventListener('pointerup', firstGesture, { capture: true, once: true });
-  const startScreen = showStartScreen(document.body, firstGesture);
+
+  // ---------- Mode de jeu (calme / monstres), choisi sur l'écran d'accueil ----------
+  // Mémorisé en localStorage, jamais dans la sauvegarde du monde. Appliqué à l'appui sur
+  // « jouer » (applyMode est branché plus bas, une fois le jeu prêt).
+  let mode: GameMode = loadMode();
+  let playing = false;
+  let applyMode = (): void => {};
+  const startOptions = {
+    mode,
+    onModeChange: (m: GameMode): void => {
+      mode = m;
+      saveMode(m);
+      sound.unlock();
+      sound.play('select');
+    },
+  };
+  const startScreen = showStartScreen(
+    document.body,
+    () => {
+      firstGesture();
+      playing = true;
+      applyMode();
+    },
+    startOptions,
+  );
 
   // ---------- Three.js ----------
   let renderer: THREE.WebGLRenderer;
@@ -169,6 +200,8 @@ export async function startGame(app: HTMLElement): Promise<void> {
   const worldRenderer = new WorldRenderer(world, scene, atlas);
   // Meubles et portes : 3 InstancedMesh pour tous (relit le monde à chaque chargement).
   const furniture = new FurnitureRenderer(world, scene, atlas);
+  // Vignettes 3D des boutons de mode (fleur, Gloup) : rendues une fois, tout est libéré aussitôt.
+  if (tiles) setStartScreenModeIcons(renderModeIcons(renderer, atlas));
 
   // ---------- Ciel en blocs (décor, 1re passe de rendu : voir sky/sky.ts) ----------
   // `?nosky` : ciel uni d'avant (comparaison de perf).
@@ -239,6 +272,16 @@ export async function startGame(app: HTMLElement): Promise<void> {
       clickPending = false;
     });
   };
+  /** Sons du mode monstres et de la lave (hauteur / volume propres), qui remplacent le clic. */
+  const fx: PlaySound = (name, opts) => {
+    clickPending = false;
+    sound.play(name, opts);
+  };
+
+  // ---------- Mode monstres (créé seulement en mode monstres) ----------
+  let monsters: MonsterSystem | null = null;
+  /** Un rebond (lave, poussée d'un monstre) vient d'avoir lieu : pas de 2e son de saut. */
+  let quietJump = false;
 
   // ---------- Actions ----------
   let boostRemesh = false;
@@ -361,6 +404,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
       player.setSpawn(s);
       player.teleport(s);
       worldRenderer.rebuildAround(s, REMESH_SYNC_RADIUS);
+      monsters?.reset();
       player.state.yaw = 0;
       player.state.pitch = 0;
       if (player.flying) {
@@ -386,6 +430,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
     onSecondary: () => actions.placeBlock(),
     onSlot: (i) => hud?.selectIndex(i),
     onScroll: (d) => hud?.selectRelative(d),
+    onStrike: () => monsters?.strike(),
     onToggleFly: () => {
       player.toggleFly();
       setFlyingUi();
@@ -405,6 +450,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
     player.setSpawn(findSpawn(world));
     player.teleport(s.player.position);
     worldRenderer.rebuildAround(s.player.position, REMESH_SYNC_RADIUS);
+    monsters?.reset();
     player.state.yaw = s.player.yaw;
     player.state.pitch = s.player.pitch;
     if (inPalette(s.selected)) {
@@ -440,7 +486,10 @@ export async function startGame(app: HTMLElement): Promise<void> {
     void store.hasPrevious().then((has) => credits.setRestoreAvailable(has), () => {});
   };
 
-  const credits = new CreditsPanel(document.body, CREDITS_TEXT, { onRestorePrevious: () => void restorePrevious() });
+  const credits = new CreditsPanel(document.body, CREDITS_TEXT, {
+    onRestorePrevious: () => void restorePrevious(),
+    onHome: () => showHome(),
+  });
   refreshRestoreButton();
   hud = new Hud(document.body, actions, PALETTE, (id) => BLOCKS[id].color, {
     initialSelected: selected,
@@ -457,6 +506,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
       sound.unlock();
     },
     onButtonPress: buttonClick,
+    onStrike: () => monsters?.strike(),
   });
   // Vignettes de la palette (mini-cubes avec les vraies tuiles) ; le HUD les reprend aussi
   // sur la pastille du bouton POSER.
@@ -478,9 +528,40 @@ export async function startGame(app: HTMLElement): Promise<void> {
     ? new DebugOverlay(document.body, renderer, worldRenderer.stats, () => {
         const p = player.state.position;
         const fs = furniture.stats;
-        return `\npos        ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}${player.flying ? ' (vol)' : ''}\nseed       ${seed}\npr mode    ${forcedPixelRatio ? 'forcé (?pr)' : 'auto'}\nciel       ${sky ? `${sky.lastCalls} draw calls · ${sky.triangles} tri` : 'aucun'}\nmeubles : ${fs.instances} instances · ${fs.drawCalls} draw calls (${fs.furniture} meubles)`;
+        return `\npos        ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}${player.flying ? ' (vol)' : ''}\nseed       ${seed}\npr mode    ${forcedPixelRatio ? 'forcé (?pr)' : 'auto'}\nciel       ${sky ? `${sky.lastCalls} draw calls · ${sky.triangles} tri` : 'aucun'}\nmeubles : ${fs.instances} instances · ${fs.drawCalls} draw calls (${fs.furniture} meubles)\nmode       ${mode}${monsters ? ` · ${monsters.aliveCount} monstres · ${monsters.paves} pavés (1 draw call)` : ''}`;
       })
     : null;
+
+  // ---------- Mode : application, retour à l'écran d'accueil ----------
+  applyMode = (): void => {
+    if (mode === 'monsters' && !monsters) {
+      monsters = new MonsterSystem(scene, atlas, world, player, fx, { onKidPushed: () => (quietJump = true) });
+    } else if (mode === 'calm' && monsters) {
+      monsters.dispose();
+      monsters = null;
+    }
+    hud?.setStrikeVisible(mode === 'monsters');
+  };
+  // « Jouer » déjà appuyé pendant le chargement : on applique le mode maintenant.
+  if (playing) applyMode();
+  /** Écran d'accueil rouvert en cours de partie (zone parents) : jeu en pause, choix du mode. */
+  let homeVisible = false;
+  const showHome = (): void => {
+    if (homeVisible) return;
+    homeVisible = true;
+    hud?.releaseAllPresses();
+    void autosave.flush();
+    startOptions.mode = mode;
+    showStartScreen(
+      document.body,
+      () => {
+        homeVisible = false;
+        last = performance.now();
+        applyMode();
+      },
+      startOptions,
+    );
+  };
 
   // ---------- Boucle ----------
   let raf = 0;
@@ -503,6 +584,8 @@ export async function startGame(app: HTMLElement): Promise<void> {
   const underwater = new UnderwaterTint(scene);
   let moveSaveTimer = 0;
   const lastSavedPos = { x: player.state.position.x, y: player.state.position.y, z: player.state.position.z };
+  let lavaCooldown = 0;
+  const bounce = { x: 0, y: 0, z: 0 };
 
   const frame = (now: number): void => {
     raf = requestAnimationFrame(frame);
@@ -513,7 +596,8 @@ export async function startGame(app: HTMLElement): Promise<void> {
     const pr = worldRenderer.stats.pending === 0 ? pixelRatioAdjuster?.sample(frameMs) : null;
     if (pr) renderer.setPixelRatio(pr);
 
-    player.update(dt, input.state, world);
+    // Écran d'accueil rouvert en cours de partie : le monde est en pause derrière.
+    if (!homeVisible) player.update(dt, input.state, world);
     input.consumeLook();
     player.applyToCamera(camera);
 
@@ -529,7 +613,8 @@ export async function startGame(app: HTMLElement): Promise<void> {
     } else {
       stepTimer = STEP_INTERVAL * 0.6; // le premier pas arrive vite à la reprise
     }
-    if (wasOnGround && !player.onGround && !player.flying && !player.inWater && player.velocity.y > 0) sfx('jump');
+    if (wasOnGround && !player.onGround && !player.flying && !player.inWater && player.velocity.y > 0 && !quietJump) sfx('jump');
+    quietJump = false;
     wasOnGround = player.onGround;
     // Eau : « plouf » à l'entrée (pas plus d'une fois par seconde), voile bleu tête sous l'eau.
     if (player.inWater && !wasInWater && now - lastSplash > SPLASH_COOLDOWN_MS) {
@@ -537,6 +622,17 @@ export async function startGame(app: HTMLElement): Promise<void> {
       sfx('splash');
     }
     wasInWater = player.inWater;
+    // Lave (les deux modes) : debout dessus, l'enfant rebondit vers la terre ferme, sans dégât.
+    lavaCooldown -= dt;
+    if (!player.flying && player.onGround && lavaCooldown <= 0 && lavaUnderFeet(world, p.x, p.y, p.z, PLAYER_WIDTH / 2)) {
+      lavaCooldown = LAVA_BOUNCE_COOLDOWN;
+      lavaBounce(world, p.x, p.y, p.z, bounce);
+      player.impulse(bounce.x, bounce.y, bounce.z);
+      quietJump = true;
+      fx('jump', { rate: 1.35, volume: 0.6 });
+      fx('splash', { rate: 1.6, volume: 0.35 });
+      particles.burst(Math.floor(p.x), Math.floor(p.y - 0.05), Math.floor(p.z), BLOCKS[BlockId.Lava].color);
+    }
     underwater.update(player.headInWater && !player.flying);
 
     // Sauvegarde si le joueur a bougé (toutes les ~5 s).
@@ -551,6 +647,11 @@ export async function startGame(app: HTMLElement): Promise<void> {
       }
     }
 
+    // Monstres (mode monstres seulement) : simulation puis pavés à dessiner.
+    if (monsters) {
+      if (!homeVisible) monsters.update(dt);
+      monsters.emit(camera);
+    }
     highlight.update(target());
     particles.update(dt);
     furniture.update(dt);
@@ -576,6 +677,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
         sky?.render(renderer, camera);
       }
       renderer.render(scene, camera);
+      monsters?.renderHand(renderer, camera);
     }
     debugOverlay?.frame();
   };
@@ -594,6 +696,12 @@ export async function startGame(app: HTMLElement): Promise<void> {
 
   // Accès console (débogage, tests navigateur) : seulement avec ?debug ou en développement.
   if (debug || import.meta.env.DEV) Object.assign(window, {
-    __game: { world, player, hud, input, actions, furniture, autosave, store, sound, renderer, worldRenderer, scene, camera, credits, get seed() { return seed; }, get selected() { return selected; } },
+    __game: { world, player, hud, input, actions, furniture, autosave, store, sound, renderer, worldRenderer, scene, camera, credits, get seed() { return seed; }, get selected() { return selected; },
+      // Mode monstres (tests navigateur) : système courant (null en mode calme), mode, bascule.
+      get monsters() { return monsters; },
+      get mode() { return mode; },
+      setMode(m: GameMode) { mode = m; saveMode(m); applyMode(); },
+      showHome,
+    },
   });
 }

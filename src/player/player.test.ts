@@ -400,3 +400,42 @@ describe('Player – nage', () => {
     expect(p.headInWater).toBe(false);
   });
 });
+
+describe('Player – élan externe (poussée d\'un monstre, rebond sur la lave)', () => {
+  it('impulse : petit saut et recul d\'environ un bloc, puis arrêt au sol', () => {
+    const p = new Player({ x: 0.5, y: 1, z: 0.5 });
+    run(p, flat(), 0.3, input());
+    expect(p.onGround).toBe(true);
+    p.impulse(2.2, 4.5, 0);
+    run(p, flat(), 0.05, input());
+    expect(p.onGround).toBe(false);
+    run(p, flat(), 1.5, input());
+    expect(p.onGround).toBe(true);
+    expect(p.state.position.x - 0.5).toBeGreaterThan(0.8);
+    expect(p.state.position.x - 0.5).toBeLessThan(1.8);
+    expect(p.push.x).toBe(0); // freiné jusqu'à l'arrêt
+  });
+
+  it('un mur annule l\'élan : jamais dans le mur, jamais coincé', () => {
+    const w = flat();
+    for (let y = 1; y <= 3; y++) for (let z = -3; z <= 3; z++) w.add(2, y, z);
+    const p = new Player({ x: 1.5, y: 1, z: 0.5 });
+    run(p, w, 0.3, input());
+    p.impulse(5, 4.5, 0);
+    run(p, w, 1, input());
+    expect(p.state.position.x).toBeLessThanOrEqual(2 - 0.3 + 1e-6);
+    expect(p.push.x).toBe(0);
+    expect(p.isStuck(w)).toBe(false);
+    // L'enfant repart librement.
+    run(p, w, 0.5, input({ move: { x: -1, z: 0 } }));
+    expect(p.state.position.x).toBeLessThan(1.2);
+  });
+
+  it('sans effet en vol', () => {
+    const p = new Player({ x: 0.5, y: 5, z: 0.5 });
+    p.toggleFly();
+    p.impulse(3, 5, 3);
+    expect(p.push.x).toBe(0);
+    expect(p.velocity.y).toBe(0);
+  });
+});

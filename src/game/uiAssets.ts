@@ -19,6 +19,7 @@ export function applyUiAssets(): void {
     fullscreenExit: ICONS.btn_fullscreen_exit,
     soundOn: ICONS.btn_sound_on,
     soundOff: ICONS.btn_sound_off,
+    strike: ICONS.btn_sword,
     // 'rotate' (tourner la tablette) : pas d'équivalent dans les packs, icône maison gardée.
   });
 
