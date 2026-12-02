@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BlockId } from '../core/types';
 import { PALETTE } from '../engine/blocks';
+import { FURNITURE_PALETTE } from '../engine/furniture';
 import { BLOCK_LABELS_FR, nextFlyingState } from './hud';
 
 describe('nextFlyingState (bouton vol)', () => {
@@ -36,5 +37,12 @@ describe('BLOCK_LABELS_FR', () => {
     expect(new Set(labels).size).toBe(labels.length);
     expect(BLOCK_LABELS_FR[BlockId.Diamond]).toBe('Bloc de diamant');
     expect(BLOCK_LABELS_FR[BlockId.DiamondOre]).toBe('Minerai de diamant');
+  });
+
+  it('chaque meuble de la palette a un libellé unique (aria-label, rien de visible)', () => {
+    const labels = [...PALETTE, ...FURNITURE_PALETTE].map((id) => BLOCK_LABELS_FR[id]);
+    for (const l of labels) expect(l?.length ?? 0).toBeGreaterThan(0);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(BLOCK_LABELS_FR[BlockId.DoorGlass]).toBe('Porte vitrée');
   });
 });
