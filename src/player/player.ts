@@ -39,6 +39,10 @@ const WATER_WAIST = 0.9;
 /** Au-dessus des pieds : plus d'eau à cette hauteur = proche de la surface (bond de sortie). */
 const WATER_SURFACE_PROBE = 0.6;
 
+/** Freinage de l'élan externe (`Player.push`), par seconde : au sol / en l'air. */
+export const PUSH_GROUND_DRAG = 10;
+export const PUSH_AIR_DRAG = 0.6;
+
 const HALF_W = PLAYER_WIDTH / 2;
 const EPS = 1e-4;
 /** Hauteur max de recherche d'un espace libre pour l'anti-blocage. */
@@ -73,6 +77,12 @@ export class Player {
   headInWater = false;
   /** Active l'auto-saut des marches d'un bloc. */
   autoJump = true;
+  /**
+   * Élan horizontal EXTERNE (poussée d'un monstre, rebond sur la lave), en blocs / s. Il s'ajoute
+   * à la marche, est presque conservé en l'air et vite freiné au sol ; un mur l'annule sur son
+   * axe (jamais de poussée « en boucle » contre un mur). Voir `impulse()`.
+   */
+  readonly push = { x: 0, z: 0 };
   private spawn: Vec3;
   private bounds: HorizontalBounds | null = null;
   private maxY = Infinity;
@@ -106,6 +116,22 @@ export class Player {
     this.state.position.y = p.y;
     this.state.position.z = p.z;
     this.velocity.x = this.velocity.y = this.velocity.z = 0;
+    this.push.x = this.push.z = 0;
+  }
+
+  /**
+   * Petit saut imposé de l'extérieur : élan horizontal (vx, vz) et vitesse verticale `vy`
+   * (ignorée si ≤ 0). Sans effet en vol. Les collisions restent celles de la marche : on ne
+   * traverse jamais un bloc et on ne sort jamais du monde.
+   */
+  impulse(vx: number, vy: number, vz: number): void {
+    if (this.flying) return;
+    this.push.x = vx;
+    this.push.z = vz;
+    if (vy > 0) {
+      this.velocity.y = vy;
+      this.onGround = false;
+    }
   }
 
   toggleFly(): boolean {
@@ -230,10 +256,21 @@ export class Player {
       this.velocity.y = Math.max(-MAX_FALL_SPEED, this.velocity.y - GRAVITY * h);
     }
 
-    const dx = this.velocity.x * h;
-    const dz = this.velocity.z * h;
+    const push = this.push;
+    const pushed = push.x !== 0 || push.z !== 0;
+    const dx = (this.velocity.x + push.x) * h;
+    const dz = (this.velocity.z + push.z) * h;
     const blockedX = this.moveAxis(world, 0, dx);
     const blockedZ = this.moveAxis(world, 2, dz);
+    if (pushed) {
+      // Mur : l'élan s'arrête sur cet axe. Au sol, freinage fort ; en l'air, presque conservé.
+      if (blockedX) push.x = 0;
+      if (blockedZ) push.z = 0;
+      const k = Math.exp(-h * (this.onGround ? PUSH_GROUND_DRAG : PUSH_AIR_DRAG));
+      push.x *= k;
+      push.z *= k;
+      if (Math.abs(push.x) + Math.abs(push.z) < 0.05) push.x = push.z = 0;
+    }
 
     if (wet && n > 0.3 && (blockedX || blockedZ)) {
       // Auto-sortie : on avance contre un bord en nageant → on grimpe ; près de la surface,
