@@ -21,17 +21,106 @@ export function isStartScreenVisible(): boolean {
   return startScreenVisible;
 }
 
-export function showStartScreen(parent: HTMLElement, onPlay: () => void): HTMLElement {
+/**
+ * Icônes de secours des deux modes (aplats « en pavés »), affichées tant que les mini-rendus 3D
+ * des modèles (setStartScreenModeIcons) ne sont pas prêts, ou si WebGL manque.
+ */
+const CALM_ICON = svg(
+  '<rect x="22" y="22" width="4" height="22" fill="#3da53f"/><rect x="26" y="32" width="9" height="4" fill="#5fd35f"/>' +
+    '<rect x="13" y="36" width="9" height="4" fill="#5fd35f"/>' +
+    '<rect x="20" y="4" width="8" height="8" fill="#ff6fb5"/><rect x="20" y="20" width="8" height="8" fill="#ff6fb5"/>' +
+    '<rect x="12" y="12" width="8" height="8" fill="#ff6fb5"/><rect x="28" y="12" width="8" height="8" fill="#ff6fb5"/>' +
+    '<rect x="13" y="5" width="7" height="7" fill="#ff8fc6"/><rect x="28" y="5" width="7" height="7" fill="#ff8fc6"/>' +
+    '<rect x="13" y="20" width="7" height="7" fill="#ff8fc6"/><rect x="28" y="20" width="7" height="7" fill="#ff8fc6"/>' +
+    '<rect x="19" y="11" width="10" height="10" fill="#ffd23a"/>',
+);
+const MONSTERS_ICON = svg(
+  '<rect x="7" y="12" width="34" height="30" rx="3" fill="#7be05a"/><rect x="7" y="38" width="34" height="4" fill="#5fb447"/>' +
+    '<rect x="11" y="15" width="10" height="2" fill="#c6f5b4"/>' +
+    '<rect x="13" y="21" width="8" height="9" fill="#fff"/><rect x="27" y="21" width="8" height="9" fill="#fff"/>' +
+    '<rect x="16" y="24" width="4" height="5" fill="#2a2238"/><rect x="28" y="24" width="4" height="5" fill="#2a2238"/>' +
+    '<path d="M12 17 L21 20 M36 17 L27 20" stroke="#2f6b25" stroke-width="3"/>' +
+    '<rect x="21" y="33" width="6" height="4" fill="#2a2238"/>' +
+    '<rect x="10" y="32" width="5" height="3" fill="#ff8fb0"/><rect x="33" y="32" width="5" height="3" fill="#ff8fb0"/>',
+);
+
+export type StartMode = 'calm' | 'monsters';
+
+export interface StartScreenOptions {
+  /** Mode sélectionné au départ (mémorisé par le jeu). Sans `onModeChange`, aucun choix affiché. */
+  mode?: StartMode;
+  /** Appelé quand l'enfant choisit un mode (avant « jouer »). */
+  onModeChange?: (mode: StartMode) => void;
+}
+
+/** Mini-rendus 3D des modèles (fleur, Gloup) : remplacent les icônes de secours. */
+const modeIcons: Partial<Record<StartMode, string>> = {};
+
+/** Installe les vignettes des deux boutons de mode (écran affiché maintenant et futurs). */
+export function setStartScreenModeIcons(icons: Partial<Record<StartMode, string>>): void {
+  Object.assign(modeIcons, icons);
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('.cb-mode')) applyModeIcon(btn);
+}
+
+function applyModeIcon(btn: HTMLButtonElement): void {
+  const mode = btn.dataset.mode as StartMode;
+  const url = modeIcons[mode];
+  if (!url) return;
+  const img = document.createElement('img');
+  img.alt = '';
+  img.draggable = false;
+  img.src = url;
+  btn.replaceChildren(img);
+}
+
+export function showStartScreen(parent: HTMLElement, onPlay: () => void, opts: StartScreenOptions = {}): HTMLElement {
   startScreenVisible = true;
   const screen = document.createElement('div');
   screen.className = 'cb-start';
   screen.setAttribute(NO_LOOK_ATTR, '');
+  const col = document.createElement('div');
+  col.className = 'cb-start-col';
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'cb-start-play';
   btn.setAttribute('aria-label', 'Jouer');
   btn.innerHTML = PLAY_ICON;
-  screen.appendChild(btn);
+  col.appendChild(btn);
+  screen.appendChild(col);
+
+  // Choix du mode : deux gros boutons à icône (fleur = calme, Gloup = monstres), sans texte.
+  if (opts.onModeChange) {
+    const row = document.createElement('div');
+    row.className = 'cb-modes';
+    row.setAttribute('role', 'radiogroup');
+    row.setAttribute('aria-label', 'Mode de jeu');
+    let current: StartMode = opts.mode ?? 'calm';
+    const buttons: HTMLButtonElement[] = [];
+    const sync = (): void => {
+      for (const b of buttons) b.setAttribute('aria-checked', String(b.dataset.mode === current));
+    };
+    for (const mode of ['calm', 'monsters'] as const) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `cb-mode cb-mode-${mode}`;
+      b.dataset.mode = mode;
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-label', mode === 'calm' ? 'Sans monstres' : 'Avec des monstres');
+      b.innerHTML = mode === 'calm' ? CALM_ICON : MONSTERS_ICON;
+      applyModeIcon(b);
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (current === mode) return;
+        current = mode;
+        sync();
+        opts.onModeChange?.(mode);
+      });
+      buttons.push(b);
+      row.appendChild(b);
+    }
+    sync();
+    col.appendChild(row);
+  }
 
   let done = false;
   const go = (e: Event): void => {
@@ -92,6 +181,8 @@ export interface CreditsPanelOptions {
   onClose?: () => void;
   /** Bouton « Restaurer le monde précédent » (zone parents) ; masqué tant que `setRestoreAvailable(true)` n'est pas appelé. */
   onRestorePrevious?: () => void;
+  /** Bouton « écran d'accueil » (zone parents) : ferme les crédits et rouvre le choix du mode. */
+  onHome?: () => void;
 }
 
 /** Tablette barrée : WebGL indisponible (aucun texte, l'enfant ne lit pas forcément). */
@@ -119,7 +210,7 @@ export class CreditsPanel {
   private readonly restoreBtn: HTMLButtonElement | null = null;
 
   constructor(parent: HTMLElement, text: string, opts: CreditsPanelOptions = {}) {
-    const { onClose, onRestorePrevious } = opts;
+    const { onClose, onRestorePrevious, onHome } = opts;
     const el = document.createElement('div');
     el.className = 'cb-credits';
     el.setAttribute(NO_LOOK_ATTR, '');
@@ -141,6 +232,20 @@ export class CreditsPanel {
       btn.addEventListener('click', () => onRestorePrevious());
       box.appendChild(btn);
       this.restoreBtn = btn;
+    }
+    if (onHome) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cb-credits-restore cb-credits-home';
+      btn.innerHTML = PLAY_ICON;
+      const label = document.createElement('span');
+      label.textContent = "Écran d'accueil : choisir le mode (calme ou monstres)";
+      btn.appendChild(label);
+      btn.addEventListener('click', () => {
+        this.hide();
+        onHome();
+      });
+      box.appendChild(btn);
     }
     box.appendChild(renderCredits(text));
 
