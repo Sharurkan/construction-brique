@@ -1,0 +1,94 @@
+{
+  "sujet": "Meubles (lit, armoire, table, chaise, bibliothèque, canapé, lampe, coffre, plante, tapis) et portes (simple, vitrée, double, trappe, portillon)",
+  "date": "2026-12-02",
+  "demo": "demos/furniture.html (style A « Blocs » / style B « Kenney »)",
+  "decision": "En attente du choix de l'utilisateur. Rien n'est intégré au jeu.",
+  "retenus": [
+    {
+      "nom": "Tuiles du jeu (planches, rondins, laine teintée, verre, feuilles, sable, terre, blocs d'or / diamant / émeraude recolorés)",
+      "pack": "Voxel Pack",
+      "auteur": "Kenney (www.kenney.nl)",
+      "licence": "CC0 1.0",
+      "url_source": "https://kenney.nl/assets/voxel-pack",
+      "url_licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "fichiers_utilises": ["public/assets/textures/*.png (déjà dans le jeu, via l'atlas réel loadBlockTextures)"],
+      "usage": "Style A : tous les meubles et portes sont des pavés construits en code (demos/furniture/blocks-style.ts), texturés avec l'atlas du jeu.",
+      "taille_archive_telechargee": "aucune (déjà présent dans le projet)"
+    },
+    {
+      "nom": "Furniture Kit (2.0)",
+      "auteur": "Kenney (www.kenney.nl)",
+      "licence": "CC0 1.0 (page source « CC0 licensed » + License.txt de l'archive lu : « Creative Commons Zero, CC0 »)",
+      "url_source": "https://kenney.nl/assets/furniture-kit",
+      "url_licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "contenu": "140 modèles low-poly (DAE, FBX, GLTF/GLB, OBJ, STL) : lits (simple, double, superposé), bibliothèques ouvertes/fermées/à portes, tables, chaises, canapés, lampes, plantes, tapis, cuisine, salle de bain, encadrements de porte avec battant (doorway, doorwayFront vitrée), murs. PAS d'armoire à vêtements dédiée, PAS de coffre, PAS de trappe, PAS de portillon. Matériaux en couleurs unies (aucune texture), battants de porte en nœuds séparés (gond à l'origine).",
+      "fichiers_utilises": [
+        "Models/GLTF format/bedSingle.glb",
+        "Models/GLTF format/bookcaseClosedDoors.glb (sert d'armoire)",
+        "Models/GLTF format/bookcaseOpen.glb",
+        "Models/GLTF format/books.glb",
+        "Models/GLTF format/tableRound.glb",
+        "Models/GLTF format/chairCushion.glb",
+        "Models/GLTF format/loungeSofa.glb",
+        "Models/GLTF format/lampRoundFloor.glb",
+        "Models/GLTF format/pottedPlant.glb",
+        "Models/GLTF format/rugRectangle.glb",
+        "Models/GLTF format/doorway.glb",
+        "Models/GLTF format/doorwayFront.glb",
+        "License.txt"
+      ],
+      "copie_dans": "public/assets/furniture/furniture-kit/",
+      "taille_archive_telechargee": "5 130 729 octets (≈ 4,9 Mo)"
+    },
+    {
+      "nom": "Survival Kit (2.0)",
+      "auteur": "Kenney (www.kenney.nl)",
+      "licence": "CC0 1.0 (page source + License.txt de l'archive lu)",
+      "url_source": "https://kenney.nl/assets/survival-kit",
+      "url_licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "fichiers_utilises": ["Models/GLB format/chest.glb (couvercle « lid » articulé)", "Models/GLB format/Textures/colormap.png (7 440 o)", "License.txt"],
+      "copie_dans": "public/assets/furniture/survival-kit/",
+      "usage": "Style B : coffre (absent du Furniture Kit).",
+      "taille_archive_telechargee": "1 948 174 octets (≈ 1,9 Mo)"
+    },
+    {
+      "nom": "Fantasy Town Kit (2.0)",
+      "auteur": "Kenney (www.kenney.nl)",
+      "licence": "CC0 1.0 (page source + License.txt de l'archive lu)",
+      "url_source": "https://kenney.nl/assets/fantasy-town-kit",
+      "url_licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "fichiers_utilises": ["Models/GLB format/fence.glb", "Models/GLB format/fence-gate.glb (battant « gate » articulé)", "Models/GLB format/Textures/colormap.png (11 143 o)", "License.txt"],
+      "copie_dans": "public/assets/furniture/fantasy-town-kit/",
+      "usage": "Style B : barrière + portillon du jardin (absents du Furniture Kit).",
+      "taille_archive_telechargee": "3 854 691 octets (≈ 3,7 Mo)"
+    }
+  ],
+  "ecartes": [
+    {
+      "nom": "Building Kit (1.0)",
+      "auteur": "Kenney (www.kenney.nl)",
+      "licence": "CC0 1.0 (page source + License.txt de l'archive lu)",
+      "url_source": "https://kenney.nl/assets/building-kit",
+      "url_licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "fichiers_utilises": [],
+      "taille_archive_telechargee": "1 598 905 octets (≈ 1,5 Mo)",
+      "raison": "Portes « door-rotate-square/round a–d » (2,1 unités, battant articulé, texture colormap) : style « immeuble » plus réaliste et palette différente du Furniture Kit ; les portes du Furniture Kit suffisent et restent cohérentes avec ses meubles. Pas de trappe non plus."
+    },
+    {
+      "nom": "Trappe au sol (style B)",
+      "auteur": "—",
+      "licence": "—",
+      "url_source": "https://kenney.nl/assets (Furniture, Building, Survival, Fantasy Town kits examinés)",
+      "url_licence": "—",
+      "fichiers_utilises": [],
+      "taille_archive_telechargee": "—",
+      "raison": "Aucun modèle de trappe trouvé dans les packs Kenney CC0 examinés ; la démo B laisse la case vide (trou de cave) et propose le portillon comme 3e type de porte. Le style A a une trappe."
+    }
+  ],
+  "verifications": [
+    "Téléchargements uniquement via le lien signé kenney.nl/download-link/<id> de chaque page, archives dans .asset-cache/kenney_<pack>/ (ignoré par git), aucun fichier des archives exécuté.",
+    "License.txt de chaque archive lu (CC0) et copié à côté des modèles dans public/assets/furniture/.",
+    "Fichiers copiés : 15 .glb + 2 colormap.png = 247 519 octets (≈ 242 Ko), + 3 License.txt.",
+    "Aucun chargement réseau à l'exécution : GLTFLoader (three/examples/jsm) sur des fichiers locaux ; aucune nouvelle dépendance npm."
+  ]
+}

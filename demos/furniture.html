@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Démo meubles et portes – Construction Brique</title>
+    <style>
+      @font-face { font-family: 'Andika'; src: url('/construction-brique/assets/fonts/Andika-Bold.woff2') format('woff2'); font-weight: 700; }
+      @font-face { font-family: 'Andika'; src: url('/construction-brique/assets/fonts/Andika-Regular.woff2') format('woff2'); font-weight: 400; }
+      :root { --ink: #1d2b3a; --a: #e8763a; --b: #3d7be0; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #7ec8ff; touch-action: none;
+        user-select: none; -webkit-user-select: none; font-family: 'Andika', system-ui, sans-serif; color: var(--ink); }
+      canvas { display: block; }
+      button { font-family: inherit; cursor: pointer; }
+
+      #top { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; }
+      .style { font-size: 20px; font-weight: 700; padding: 9px 20px 10px; border-radius: 16px; border: 4px solid #fff;
+        background: rgba(255, 255, 255, 0.82); color: var(--ink); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25); transition: transform 0.12s; }
+      .style .tag { display: inline-flex; width: 30px; height: 30px; border-radius: 50%; color: #fff; align-items: center;
+        justify-content: center; margin-right: 8px; font-size: 18px; vertical-align: 1px; }
+      .style[data-s='a'] .tag { background: var(--a); }
+      .style[data-s='b'] .tag { background: var(--b); }
+      .style.on { color: #fff; transform: scale(1.06); }
+      .style.on[data-s='a'] { background: var(--a); }
+      .style.on[data-s='b'] { background: var(--b); }
+      .style.on .tag { background: #fff; color: var(--ink); }
+      .style:disabled { opacity: 0.6; cursor: wait; }
+
+      #tools { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+      .tool { font-size: 15px; font-weight: 700; padding: 7px 13px; border-radius: 12px; border: 0; background: #fff; color: var(--ink);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); white-space: nowrap; }
+      .tool.on { background: #ffd84a; }
+      #doors { background: #7fd36b; color: #0e3d0a; font-size: 16px; padding: 7px 16px; }
+      #doors.open { background: #ffb15c; color: #4a2300; }
+
+      #fps { position: fixed; top: 8px; left: 8px; padding: 4px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.5);
+        color: #fff; font: 600 14px ui-monospace, monospace; pointer-events: none; }
+      #help { position: fixed; top: 40px; left: 8px; color: #fff; font-size: 13px; line-height: 1.35; text-shadow: 0 1px 2px #000; pointer-events: none; }
+
+      #labels .lab { position: fixed; left: 0; top: 0; pointer-events: none; white-space: nowrap; will-change: transform; }
+      #labels .lab > span { display: block; transform: translate(-50%, -100%); padding: 1px 8px 2px; border-radius: 9px;
+        background: rgba(255, 255, 255, 0.9); font-size: 13px; font-weight: 700; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
+      #labels .lab.door > span { background: #fff3b0; }
+
+      #legend { position: fixed; left: 8px; right: 8px; bottom: 8px; pointer-events: none; }
+      #legend .head { display: flex; align-items: baseline; gap: 12px; padding: 6px 12px; margin-bottom: 6px; border-radius: 12px;
+        background: rgba(255, 255, 255, 0.93); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); font-size: 13.5px; line-height: 1.3; }
+      #legend .head b.t { font-size: 16px; white-space: nowrap; }
+      #legend .head .cost { margin-left: auto; white-space: nowrap; font-weight: 700; padding: 1px 8px; border-radius: 8px; background: #c9f2cf; color: #11571d; }
+      #legend .grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+      .card { background: rgba(255, 255, 255, 0.9); border-radius: 10px; padding: 4px 8px 5px; font-size: 11.5px; line-height: 1.25;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.16); min-width: 0; }
+      .card .n { font-weight: 700; font-size: 14px; }
+      .card .src { color: #3a4a5c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .card .c { display: inline-block; margin-top: 1px; padding: 0 5px; border-radius: 5px; background: #e3e8ee; font-weight: 700; }
+      .card.missing { background: rgba(255, 236, 230, 0.92); }
+      #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700;
+        color: #fff; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.4); pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <div id="loading">Chargement de la maison…</div>
+    <div id="fps">… fps</div>
+    <div id="help">Glisser : regarder autour<br />Toucher une porte : l'ouvrir / la fermer<br />(le coffre et les armoires aussi !)</div>
+    <div id="top">
+      <button class="style" data-s="a" type="button"><span class="tag">A</span>Blocs</button>
+      <button class="style" data-s="b" type="button"><span class="tag">B</span>Kenney Furniture Kit</button>
+    </div>
+    <div id="tools">
+      <button class="tool" id="doors" type="button">🚪 Ouvrir les portes</button>
+      <button class="tool" id="pause" type="button">⏸ Pause</button>
+      <button class="tool view" data-v="overview" type="button">🏠 Vue d'ensemble</button>
+      <button class="tool view" data-v="child" type="button">🧒 Hauteur d'enfant</button>
+      <button class="tool view" data-v="door" type="button">🔍 Porte de près</button>
+      <button class="tool" id="names" type="button">🏷 Noms</button>
+    </div>
+    <div id="labels"></div>
+    <div id="legend"></div>
+    <script type="module" src="./furniture-demo.ts"></script>
+  </body>
+</html>
