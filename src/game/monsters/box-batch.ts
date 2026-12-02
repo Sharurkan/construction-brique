@@ -12,7 +12,7 @@
  *   3 : NON ÉCLAIRÉ — étoiles, éclats (couleur pleine, lisible de loin).
  */
 import * as THREE from 'three';
-import type { TextureAtlas } from '../../src/engine';
+import type { TextureAtlas } from '../../engine';
 
 export const FX_NORMAL = 0;
 export const FX_LAVA = 1;

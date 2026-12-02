@@ -10,8 +10,8 @@
  */
 import * as THREE from 'three';
 import type { World } from '../../src/engine';
-import { FX_NORMAL, FX_UNLIT, type BoxBatch } from './box-batch';
-import { MONSTERS, emitKid, emitMonster, makePose, type MonsterKind, type MonsterPose, type SwordVariant } from './models';
+import { FX_NORMAL, FX_UNLIT, type BoxBatch } from '../../src/game/monsters/box-batch';
+import { MONSTERS, emitKid, emitMonster, makePose, type MonsterKind, type MonsterPose, type SwordVariant } from '../../src/game/monsters/models';
 import { FLOOR, INSIDE, KID_HOME, LAVA_CELLS, LAVA_CENTER, LAVA_TOP, SPAWNS, isLava } from './scene';
 import { play } from './sound';
 
