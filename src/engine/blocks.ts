@@ -65,7 +65,36 @@ export const BLOCKS: Record<BlockId, BlockDef> = {
   [BlockId.EmeraldBlock]: def(BlockId.EmeraldBlock, all('emerald_block'), 0x14e07c),
   // Eau : on passe à travers (solid: false) ; rendue dans sa propre passe (matériau eau animé).
   [BlockId.Water]: def(BlockId.Water, all('water'), 0x3f9be8, { transparent: true, solid: false }),
+  // Meubles et portes (engine/furniture.ts) : jamais maillés par le greedy mesher (rendu
+  // InstancedMesh, game/furniture/), « transparents » pour ne pas cacher les faces des blocs
+  // voisins. `solid` est la valeur par défaut : la collision réelle dépend de l'état (porte
+  // ouverte, tapis…), voir World.isSolid. Tuiles = celles des vignettes de secours / particules.
+  [BlockId.BedRed]: furn(BlockId.BedRed, 'wool_red', 0xe03a3a),
+  [BlockId.BedBlue]: furn(BlockId.BedBlue, 'wool_blue', 0x3a6fe0),
+  [BlockId.Wardrobe]: furn(BlockId.Wardrobe, 'planks', 0xb98a5e),
+  [BlockId.Table]: furn(BlockId.Table, 'planks', 0xc8a165),
+  [BlockId.ChairRed]: furn(BlockId.ChairRed, 'wool_red', 0xe03a3a),
+  [BlockId.ChairYellow]: furn(BlockId.ChairYellow, 'wool_yellow', 0xf7d83a),
+  [BlockId.ChairGreen]: furn(BlockId.ChairGreen, 'wool_green', 0x5cc23a),
+  [BlockId.ChairBlue]: furn(BlockId.ChairBlue, 'wool_blue', 0x3a6fe0),
+  [BlockId.Bookshelf]: furn(BlockId.Bookshelf, 'planks', 0xb98a5e),
+  [BlockId.SofaRed]: furn(BlockId.SofaRed, 'wool_red', 0xe03a3a),
+  [BlockId.SofaBlue]: furn(BlockId.SofaBlue, 'wool_blue', 0x3a6fe0),
+  [BlockId.Lamp]: furn(BlockId.Lamp, 'wool_yellow', 0xf7d83a),
+  [BlockId.Chest]: furn(BlockId.Chest, 'planks', 0xb98a5e),
+  [BlockId.Plant]: furn(BlockId.Plant, 'leaves', 0x3f9b2f),
+  [BlockId.Rug]: furn(BlockId.Rug, 'wool_blue', 0x3a6fe0, false),
+  [BlockId.DoorWood]: furn(BlockId.DoorWood, 'planks', 0xc8a165),
+  [BlockId.DoorGlass]: furn(BlockId.DoorGlass, 'glass', 0x9cc8ff),
+  [BlockId.Trapdoor]: furn(BlockId.Trapdoor, 'planks', 0xdcb48a),
+  [BlockId.Gate]: furn(BlockId.Gate, 'planks', 0xfff0d0),
+  [BlockId.Fence]: furn(BlockId.Fence, 'log_side', 0x6b4a2a),
 };
+
+/** Bloc « meuble » (voir le commentaire ci-dessus). */
+function furn(id: BlockId, tile: TileKey, color: number, solid = true): BlockDef {
+  return def(id, all(tile), color, { transparent: true, solid });
+}
 
 /**
  * Ordre de la palette : nature d'abord (ce qu'on voit autour de soi), puis construction,

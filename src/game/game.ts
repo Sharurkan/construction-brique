@@ -4,7 +4,31 @@
  */
 import * as THREE from 'three';
 import { BlockId, SAVE_VERSION, type GameActions, type RaycastHit, type SavedWorld } from '../core/types';
-import { BLOCKS, PALETTE, World, WorldRenderer, createRaycastHit, findSpawn, generateWorld } from '../engine';
+import {
+  BLOCKS,
+  FURNITURE_PALETTE,
+  PALETTE,
+  STATE_OPEN,
+  World,
+  WorldRenderer,
+  createRaycastHit,
+  findSpawn,
+  furnitureCells,
+  furnitureDef,
+  furnitureSolid,
+  generateWorld,
+  isOpenable,
+  leftNeighbor,
+  rightNeighbor,
+  rotFromYaw,
+  stateOpen,
+  stateRot,
+  stateVariant,
+  type FurnitureDef,
+  type FurnitureRef,
+} from '../engine';
+import { FurnitureRenderer } from './furniture/renderer';
+import { renderFurnitureIcons } from './furniture/icons';
 import { InputManager } from '../controls/input';
 import { Player } from '../player/player';
 import { Hud } from '../ui/hud';
@@ -133,7 +157,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
   let restored: SavedWorld | null = null;
   if (saved && saved.sizeX === world.sizeX && saved.sizeY === world.sizeY && saved.sizeZ === world.sizeZ) {
     try {
-      world.load(saved.blocks);
+      world.load(saved.blocks, saved.states);
       seed = saved.seed;
       restored = saved;
     } catch {
@@ -143,6 +167,8 @@ export async function startGame(app: HTMLElement): Promise<void> {
   if (!restored) generateWorld(world, seed);
 
   const worldRenderer = new WorldRenderer(world, scene, atlas);
+  // Meubles et portes : 3 InstancedMesh pour tous (relit le monde à chaque chargement).
+  const furniture = new FurnitureRenderer(world, scene, atlas);
 
   // ---------- Ciel en blocs (décor, 1re passe de rendu : voir sky/sky.ts) ----------
   // `?nosky` : ciel uni d'avant (comparaison de perf).
@@ -167,8 +193,8 @@ export async function startGame(app: HTMLElement): Promise<void> {
   // Remaillage sans gel : chunks autour du joueur tout de suite, le reste au fil des frames.
   worldRenderer.rebuildAround(player.state.position, REMESH_SYNC_RADIUS);
 
-  let selected: BlockId =
-    restored && PALETTE.includes(restored.selected as BlockId) ? (restored.selected as BlockId) : PALETTE[0];
+  const inPalette = (id: number): boolean => PALETTE.includes(id as BlockId) || FURNITURE_PALETTE.includes(id as BlockId);
+  let selected: BlockId = restored && inPalette(restored.selected) ? (restored.selected as BlockId) : PALETTE[0];
 
   const highlight = new BlockHighlight(scene);
   const particles = new BreakParticles(scene);
@@ -182,6 +208,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
     seed,
     // Copie partagée, recalculée seulement après un changement de bloc (sauvegarde fréquente).
     blocks: world.snapshot(),
+    states: world.statesSnapshot(),
     player: {
       position: { ...player.state.position },
       yaw: player.state.yaw,
@@ -192,6 +219,8 @@ export async function startGame(app: HTMLElement): Promise<void> {
   });
   const autosave = createAutosave(store, currentState);
   world.onChange(() => autosave.markDirty());
+  // Ouvrir / fermer change le tableau d'états : écriture complète (pas « joueur seul »).
+  world.onStateChange(() => autosave.markDirty());
   // Monde tout juste généré : jamais écrit, il faut une écriture complète.
   if (!restored) autosave.markDirty();
 
@@ -225,19 +254,75 @@ export async function startGame(app: HTMLElement): Promise<void> {
   let hud: Hud | null = null;
   const setFlyingUi = (): void => hud?.setFlying(player.flying);
 
+  // ---------- Meubles : ouvrir / fermer, poser ----------
+  const isDoor = (f: FurnitureDef): boolean => f.kind === 'door' || f.kind === 'doorGlass';
+  const touchesPlayer = (ref: FurnitureRef): boolean =>
+    furnitureCells(ref.def, ref.x, ref.y, ref.z, stateRot(ref.state)).some(([cx, cy, cz]) => player.wouldIntersectPlayer(cx, cy, cz));
+  /**
+   * Fermer sur le joueur est REFUSÉ (rien ne bouge) si le meuble deviendrait solide sur lui :
+   * le plus simple et le plus sûr, il ne peut jamais être coincé dans une porte.
+   */
+  const canSetOpen = (ref: FurnitureRef, open: boolean): boolean =>
+    open || !furnitureSolid(ref.def, ref.state & ~STATE_OPEN) || !touchesPlayer(ref);
+  /** Porte double : l'autre battant (porte voisine en miroir, même orientation, même hauteur). */
+  const doorPartner = (ref: FurnitureRef): FurnitureRef | null => {
+    if (!isDoor(ref.def)) return null;
+    const rot = stateRot(ref.state);
+    const right = stateVariant(ref.state);
+    const [nx, nz] = right ? leftNeighbor(ref.x, ref.z, rot) : rightNeighbor(ref.x, ref.z, rot);
+    const p = world.furnitureAt(nx, ref.y, nz);
+    if (!p || !isDoor(p.def) || p.y !== ref.y || stateRot(p.state) !== rot || stateVariant(p.state) === right) return null;
+    return p;
+  };
+  const toggleFurniture = (x: number, y: number, z: number): void => {
+    const ref = world.furnitureAt(x, y, z);
+    if (!ref || !ref.def.openable) return;
+    const open = !stateOpen(ref.state);
+    if (!canSetOpen(ref, open)) return;
+    world.setFurnitureOpen(ref.x, ref.y, ref.z, open);
+    const partner = doorPartner(ref);
+    if (partner && canSetOpen(partner, open)) world.setFurnitureOpen(partner.x, partner.y, partner.z, open);
+    sfx(open ? 'open' : 'close');
+  };
+  /** Pose du meuble choisi, case maître (x, y, z) ; l'avant fait face au joueur. */
+  const placeFurniture = (x: number, y: number, z: number, normalY: number): boolean => {
+    const f = furnitureDef(selected);
+    if (!f) return false;
+    const rot = rotFromYaw(player.state.yaw);
+    let variant = false;
+    if (f.kind === 'trapdoor') {
+      // Contre un côté, ou au fond d'un trou : en haut de la case, au ras du plancher.
+      const walled = [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => world.getBlock(x + dx, y, z + dz) !== BlockId.Air);
+      variant = normalY !== 1 || walled;
+    } else if (isDoor(f)) {
+      // Une porte posée à droite d'une porte « gonds à gauche » s'ouvre en miroir : porte double.
+      const [lx, lz] = leftNeighbor(x, z, rot);
+      const n = world.furnitureAt(lx, y, lz);
+      variant = !!n && isDoor(n.def) && n.y === y && stateRot(n.state) === rot && !stateVariant(n.state);
+    }
+    return world.placeFurniture(x, y, z, selected, rot, variant, (cx, cy, cz) => player.wouldIntersectPlayer(cx, cy, cz));
+  };
+
   const actions: GameActions = {
     breakBlock() {
       const hit = target();
       if (!hit) return;
       const [x, y, z] = hit.block;
+      // Une case de meuble : tout le meuble est enlevé (voir World.setBlock).
       if (!world.setBlock(x, y, z, BlockId.Air)) return; // ex. socle indestructible
       particles.burst(x, y, z, BLOCKS[hit.id].color);
       sfx('break', hit.id);
       boostRemesh = true;
     },
-    placeBlock() {
+    placeBlock(repeat) {
       const hit = target();
       if (!hit) return;
+      // Viser une porte, une trappe, un portillon, une armoire, un coffre : POSER l'ouvre / le ferme
+      // (une fois par appui : la répétition du bouton maintenu ne fait rien).
+      if (isOpenable(hit.id)) {
+        if (!repeat) toggleFurniture(hit.block[0], hit.block[1], hit.block[2]);
+        return;
+      }
       const x = hit.block[0] + hit.normal[0];
       const y = hit.block[1] + hit.normal[1];
       const z = hit.block[2] + hit.normal[2];
@@ -245,8 +330,13 @@ export async function startGame(app: HTMLElement): Promise<void> {
       // Case libre : air, ou eau (on construit sous l'eau : le bloc remplace l'eau).
       const current = world.getBlock(x, y, z);
       if (current !== BlockId.Air && current !== BlockId.Water) return;
-      if (player.wouldIntersectPlayer(x, y, z)) return;
-      if (!world.setBlock(x, y, z, selected)) return;
+      if (furnitureDef(selected)) {
+        // Meuble : toutes ses cases libres, dans le monde et hors du joueur, sinon rien.
+        if (!placeFurniture(x, y, z, hit.normal[1])) return;
+      } else {
+        if (player.wouldIntersectPlayer(x, y, z)) return;
+        if (!world.setBlock(x, y, z, selected)) return;
+      }
       sfx('place', selected);
       boostRemesh = true;
     },
@@ -307,7 +397,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
   const applySaved = (s: SavedWorld): boolean => {
     if (s.sizeX !== world.sizeX || s.sizeY !== world.sizeY || s.sizeZ !== world.sizeZ) return false;
     try {
-      world.load(s.blocks);
+      world.load(s.blocks, s.states);
     } catch {
       return false;
     }
@@ -317,7 +407,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
     worldRenderer.rebuildAround(s.player.position, REMESH_SYNC_RADIUS);
     player.state.yaw = s.player.yaw;
     player.state.pitch = s.player.pitch;
-    if (PALETTE.includes(s.selected as BlockId)) {
+    if (inPalette(s.selected)) {
       selected = s.selected as BlockId;
       hud?.select(selected, false);
     }
@@ -354,6 +444,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
   refreshRestoreButton();
   hud = new Hud(document.body, actions, PALETTE, (id) => BLOCKS[id].color, {
     initialSelected: selected,
+    furniturePalette: FURNITURE_PALETTE,
     initialSoundOn: sound.enabled,
     onJumpChange: (down) => input.setButton('jump', down),
     onDescendChange: (down) => input.setButton('descend', down),
@@ -374,12 +465,20 @@ export async function startGame(app: HTMLElement): Promise<void> {
       const icon = renderBlockIcon(id, tiles);
       if (icon) hud.setBlockIcon(id, icon);
     }
+    const cube = renderBlockIcon(BlockId.Grass, tiles);
+    if (cube) hud.setTabIcon('blocks', cube);
   }
+  // Meubles : mini-rendus Three hors écran (une fois), avec les vraies recettes.
+  const furnitureIcons = renderFurnitureIcons(renderer, atlas, FURNITURE_PALETTE);
+  for (const [id, url] of furnitureIcons) hud.setBlockIcon(id, url);
+  const chair = furnitureIcons.get(BlockId.ChairRed);
+  if (chair) hud.setTabIcon('furniture', chair);
 
   const debugOverlay = debug
     ? new DebugOverlay(document.body, renderer, worldRenderer.stats, () => {
         const p = player.state.position;
-        return `\npos        ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}${player.flying ? ' (vol)' : ''}\nseed       ${seed}\npr mode    ${forcedPixelRatio ? 'forcé (?pr)' : 'auto'}\nciel       ${sky ? `${sky.lastCalls} draw calls · ${sky.triangles} tri` : 'aucun'}`;
+        const fs = furniture.stats;
+        return `\npos        ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}${player.flying ? ' (vol)' : ''}\nseed       ${seed}\npr mode    ${forcedPixelRatio ? 'forcé (?pr)' : 'auto'}\nciel       ${sky ? `${sky.lastCalls} draw calls · ${sky.triangles} tri` : 'aucun'}\nmeubles : ${fs.instances} instances · ${fs.drawCalls} draw calls (${fs.furniture} meubles)`;
       })
     : null;
 
@@ -454,6 +553,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
 
     highlight.update(target());
     particles.update(dt);
+    furniture.update(dt);
     worldRenderer.update(
       boostRemesh
         ? REMESH_AFTER_ACTION
@@ -494,6 +594,6 @@ export async function startGame(app: HTMLElement): Promise<void> {
 
   // Accès console (débogage, tests navigateur) : seulement avec ?debug ou en développement.
   if (debug || import.meta.env.DEV) Object.assign(window, {
-    __game: { world, player, hud, input, actions, autosave, store, sound, renderer, worldRenderer, scene, camera, credits, get seed() { return seed; }, get selected() { return selected; } },
+    __game: { world, player, hud, input, actions, furniture, autosave, store, sound, renderer, worldRenderer, scene, camera, credits, get seed() { return seed; }, get selected() { return selected; } },
   });
 }

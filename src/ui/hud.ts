@@ -51,7 +51,31 @@ export const BLOCK_LABELS_FR: Readonly<Record<BlockId, string>> = {
   [BlockId.SilverOre]: "Minerai d'argent",
   [BlockId.EmeraldBlock]: "Bloc d'émeraude",
   [BlockId.Water]: 'Eau',
+  [BlockId.BedRed]: 'Lit rouge',
+  [BlockId.BedBlue]: 'Lit bleu',
+  [BlockId.Wardrobe]: 'Armoire',
+  [BlockId.Table]: 'Table',
+  [BlockId.ChairRed]: 'Chaise rouge',
+  [BlockId.ChairYellow]: 'Chaise jaune',
+  [BlockId.ChairGreen]: 'Chaise verte',
+  [BlockId.ChairBlue]: 'Chaise bleue',
+  [BlockId.Bookshelf]: 'Bibliothèque',
+  [BlockId.SofaRed]: 'Canapé rouge',
+  [BlockId.SofaBlue]: 'Canapé bleu',
+  [BlockId.Lamp]: 'Lampe',
+  [BlockId.Chest]: 'Coffre',
+  [BlockId.Plant]: 'Plante en pot',
+  [BlockId.Rug]: 'Tapis',
+  [BlockId.DoorWood]: 'Porte en bois',
+  [BlockId.DoorGlass]: 'Porte vitrée',
+  [BlockId.Trapdoor]: 'Trappe',
+  [BlockId.Gate]: 'Portillon',
+  [BlockId.Fence]: 'Barrière',
 };
+
+/** Onglets de la palette : blocs et meubles (icônes seules, aria-label pour l'accessibilité). */
+export type PaletteTab = 'blocks' | 'furniture';
+const TAB_LABELS: Record<PaletteTab, string> = { blocks: 'Blocs', furniture: 'Meubles' };
 
 export interface HudOptions {
   /** Vibration courte à l'appui (si supportée). Défaut true. */
@@ -74,6 +98,11 @@ export interface HudOptions {
   repeatMs?: number;
   /** Bloc sélectionné au départ (défaut : premier de la palette). Ne déclenche pas `selectBlock`. */
   initialSelected?: BlockId;
+  /**
+   * Meubles : 2e onglet de la palette. Présent = deux onglets icônes (blocs / meubles) au bout
+   * gauche de la palette ; chaque onglet garde sa propre sélection.
+   */
+  furniturePalette?: BlockId[];
   /** Horloge injectable (tests). */
   clock?: Clock;
 }
@@ -106,6 +135,13 @@ export class Hud {
   private readonly rotateOverlay: HTMLDivElement;
   private readonly cleanups: Array<() => void> = [];
   private readonly icons = new Map<BlockId, string>();
+  /** Liste par onglet (sans meubles : un seul onglet, aucun bouton d'onglet). */
+  private readonly lists: Record<PaletteTab, BlockId[]>;
+  private tab: PaletteTab = 'blocks';
+  /** Sélection mémorisée par onglet. */
+  private readonly tabSelected: Record<PaletteTab, BlockId>;
+  private readonly tabButtons = new Map<PaletteTab, HTMLButtonElement>();
+  private readonly paletteEl: HTMLDivElement;
   private raf = 0;
   private soundOn = true;
   private flying = false;
@@ -113,13 +149,20 @@ export class Hud {
   constructor(
     root: HTMLElement,
     private readonly actions: GameActions,
-    private readonly palette: BlockId[],
+    palette: BlockId[],
     private readonly getBlockColor: (id: BlockId) => number,
     private readonly opts: HudOptions = {},
   ) {
     const clock = opts.clock;
     this.longPress = new LongPress(opts.longPressMs ?? 2000, clock);
     this.selectedId = opts.initialSelected ?? palette[0] ?? BlockId.Grass;
+    const furniture = opts.furniturePalette ?? [];
+    this.lists = { blocks: palette, furniture };
+    this.tabSelected = {
+      blocks: palette.includes(this.selectedId) ? this.selectedId : (palette[0] ?? BlockId.Grass),
+      furniture: furniture.includes(this.selectedId) ? this.selectedId : (furniture[0] ?? BlockId.Grass),
+    };
+    this.tab = furniture.includes(this.selectedId) ? 'furniture' : 'blocks';
 
     const el = document.createElement('div');
     el.className = 'cb-hud';
@@ -148,17 +191,45 @@ export class Hud {
     el.appendChild(cluster);
 
     this.bindRepeat(breakBtn, () => this.actions.breakBlock());
-    this.bindRepeat(placeBtn, () => this.actions.placeBlock());
+    this.bindRepeat(placeBtn, (repeat) => this.actions.placeBlock(repeat));
     this.bindHold(jumpBtn, (down) => this.opts.onJumpChange?.(down));
     this.bindHold(this.descendBtn, (down) => this.opts.onDescendChange?.(down));
 
-    // ----- Palette -----
+    // ----- Palette (+ onglets blocs / meubles au bout gauche, si meubles) -----
+    const bar = document.createElement('div');
+    bar.className = 'cb-palette-bar';
+    bar.setAttribute(NO_LOOK_ATTR, '');
+    if (furniture.length) {
+      const tabs = document.createElement('div');
+      tabs.className = 'cb-tabs';
+      tabs.setAttribute('role', 'tablist');
+      tabs.setAttribute(NO_LOOK_ATTR, '');
+      for (const t of ['blocks', 'furniture'] as const) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `cb-tab cb-tab-${t}`;
+        b.setAttribute('role', 'tab');
+        b.setAttribute('aria-label', TAB_LABELS[t]);
+        b.setAttribute(NO_LOOK_ATTR, '');
+        const ic = document.createElement('span');
+        ic.className = 'cb-tab-icon';
+        ic.setAttribute('aria-hidden', 'true');
+        b.appendChild(ic);
+        this.on(b, 'click', () => { this.pressFeedback(); this.setTab(t); });
+        this.on(b, 'pointerdown', () => b.classList.add('is-pressed'));
+        for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) this.on(b, ev, () => b.classList.remove('is-pressed'));
+        this.tabButtons.set(t, b);
+        tabs.appendChild(b);
+      }
+      bar.appendChild(tabs);
+    }
     const pal = document.createElement('div');
     pal.className = 'cb-palette';
     pal.setAttribute('role', 'radiogroup');
     pal.setAttribute('aria-label', 'Choix du bloc');
     pal.setAttribute(NO_LOOK_ATTR, '');
-    for (const id of palette) {
+    this.paletteEl = pal;
+    for (const id of [...palette, ...furniture]) {
       const slot = document.createElement('button');
       slot.type = 'button';
       slot.className = 'cb-slot';
@@ -175,7 +246,9 @@ export class Hud {
       this.slots.set(id, slot);
       pal.appendChild(slot);
     }
-    el.appendChild(pal);
+    bar.appendChild(pal);
+    el.appendChild(bar);
+    this.applyTab();
 
     // ----- Haut droit : nouveau monde, plein écran, son, crédits -----
     const topRight = document.createElement('div');
@@ -298,23 +371,60 @@ export class Hud {
   /** Sélectionne un bloc de la palette et appelle `actions.selectBlock` (sauf `notify = false`). */
   select(id: BlockId, notify = true): void {
     if (!this.slots.has(id)) return;
+    const tab: PaletteTab = this.lists.furniture.includes(id) ? 'furniture' : 'blocks';
     this.selectedId = id;
+    this.tabSelected[tab] = id;
+    if (tab !== this.tab) {
+      this.tab = tab;
+      this.applyTab();
+    }
     this.applySelection(true);
     if (notify) this.actions.selectBlock(id);
   }
 
-  /** Touches 1–9. */
+  /** Onglet affiché. */
+  get currentTab(): PaletteTab {
+    return this.tab;
+  }
+
+  /**
+   * Change d'onglet : la palette montre les blocs ou les meubles, et la sélection mémorisée de
+   * cet onglet redevient le bloc choisi (`actions.selectBlock`).
+   */
+  setTab(tab: PaletteTab): void {
+    if (!this.lists[tab].length) return;
+    if (tab === this.tab && this.selectedId === this.tabSelected[tab]) return;
+    this.tab = tab;
+    this.applyTab();
+    this.select(this.tabSelected[tab]);
+    this.paletteEl.scrollLeft = 0;
+    this.slots.get(this.selectedId)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  /** Vignette d'un onglet (cube pour les blocs, chaise pour les meubles). */
+  setTabIcon(tab: PaletteTab, src: string | HTMLCanvasElement): void {
+    const ic = this.tabButtons.get(tab)?.querySelector<HTMLElement>('.cb-tab-icon');
+    if (!ic) return;
+    let url: string | null = typeof src === 'string' ? src : null;
+    if (!url && src instanceof HTMLCanvasElement) {
+      try { url = src.toDataURL(); } catch { url = null; }
+    }
+    if (url) ic.style.backgroundImage = `url("${url}")`;
+  }
+
+  /** Touches 1–9 (dans l'onglet affiché). */
   selectIndex(index: number): void {
-    const id = this.palette[index];
+    const id = this.lists[this.tab][index];
     if (id !== undefined) this.select(id);
   }
 
-  /** Molette : bloc suivant / précédent (boucle). */
+  /** Molette : bloc suivant / précédent de l'onglet affiché (boucle). */
   selectRelative(delta: number): void {
-    const n = this.palette.length;
+    const list = this.lists[this.tab];
+    const n = list.length;
     if (n === 0) return;
-    const i = Math.max(0, this.palette.indexOf(this.selectedId));
-    this.select(this.palette[(((i + delta) % n) + n) % n]);
+    const i = Math.max(0, list.indexOf(this.selectedId));
+    this.select(list[(((i + delta) % n) + n) % n]);
   }
 
   /**
@@ -436,14 +546,22 @@ export class Hud {
     this.bindPress(btn, () => { this.pressFeedback(); change(true); }, () => change(false));
   }
 
-  private bindRepeat(btn: HTMLElement, fn: () => void): void {
+  /** `fn(repeat)` : false au premier appui, true pour les répétitions du bouton maintenu. */
+  private bindRepeat(btn: HTMLElement, fn: (repeat: boolean) => void): void {
     const r = new HoldRepeater(this.opts.repeatMs ?? 300, 350, this.opts.clock);
-    this.repeaters.push({ r, fn });
+    this.repeaters.push({ r, fn: () => fn(true) });
     this.bindPress(
       btn,
-      () => { this.pressFeedback(); r.press(); fn(); this.ensureLoop(); },
+      () => { this.pressFeedback(); r.press(); fn(false); this.ensureLoop(); },
       () => r.release(),
     );
+  }
+
+  /** Affiche les cases de l'onglet courant, cache les autres ; met à jour les boutons d'onglet. */
+  private applyTab(): void {
+    const shown = new Set(this.lists[this.tab]);
+    for (const [id, slot] of this.slots) slot.hidden = !shown.has(id);
+    for (const [t, b] of this.tabButtons) b.setAttribute('aria-selected', String(t === this.tab));
   }
 
   private bindLongPress(btn: HTMLElement): void {

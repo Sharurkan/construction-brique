@@ -68,6 +68,14 @@ Le ciel (nuages, soleil, montgolfières, arc-en-ciel, oiseaux et dragon) est con
 (`wool.png`, teintée en couleurs) et les planches (`planks.png`). Les formes sont
 assemblées par le code du jeu (`src/game/sky/`) ; aucune image n'a été ajoutée pour le ciel.
 
+Les meubles et les portes (lits, armoire, table, chaises, bibliothèque, canapés, lampe,
+coffre, plante en pot, tapis, porte en bois, porte vitrée, trappe, portillon et barrière)
+sont eux aussi construits **uniquement avec des pavés** texturés par ces mêmes tuiles du
+Voxel Pack (planches, rondins, laine teintée, verre, feuilles, sable, terre, blocs d'or,
+d'émeraude et de diamant recolorés). Les formes sont assemblées par le code du jeu
+(`src/game/furniture/`) ; aucun modèle 3D ni aucune image n'a été ajouté (CC0, comme les
+tuiles). Leurs petites images de la palette sont dessinées avec ces mêmes pavés.
+
 Icône de l'application (`icons/icon-*.png`, `icons/apple-touch-icon-180.png`,
 `favicon.png`) : un cube dessiné avec `grass_top.png` et `grass_side.png` du
 Voxel Pack, sur fond bleu ciel (œuvre dérivée, CC0 elle aussi).
@@ -119,7 +127,7 @@ Dossier `sounds/` (sons OGG, depuis `Audio/`) :
 | step_wood_1..2.ogg | footstep_wood_000..001.ogg |
 | step_stone_1..2.ogg | footstep_concrete_000..001.ogg |
 
-### Interface Sounds — saut, sélection et « plouf »
+### Interface Sounds — saut, sélection, « plouf », ouvrir et fermer
 
 Source : https://kenney.nl/assets/interface-sounds
 
@@ -130,6 +138,11 @@ Dossier `sounds/` :
 | jump_1.ogg | maximize_001.ogg |
 | select_1.ogg | select_001.ogg |
 | splash_1.ogg | drop_002.ogg |
+| open_1.ogg | open_001.ogg |
+| close_1.ogg | close_001.ogg |
+
+(`open_1.ogg` et `close_1.ogg` : ouvrir et fermer une porte, une trappe, un portillon, une
+armoire ou un coffre.)
 
 ### UI Audio — clic
 

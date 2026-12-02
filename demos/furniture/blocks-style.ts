@@ -299,7 +299,7 @@ function recipe(p: Placement, index: number): Builder {
 export interface StyleStats {
   triangles: number;
   drawCalls: number;
-  /** Style A : nombre de pavés ; style B : nombre de modèles posés. */
+  /** Nombre de pavés. */
   pieces: number;
   uniqueGeometries: number;
   perKind: Partial<Record<Kind, number>>;

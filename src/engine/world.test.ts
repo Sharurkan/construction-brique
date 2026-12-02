@@ -38,7 +38,10 @@ describe('blocs', () => {
     expect(BlockId.EmeraldBlock).toBe(30);
     // Eau : ajoutée à la fin.
     expect(BlockId.Water).toBe(31);
-    expect(BLOCK_COUNT).toBe(32);
+    // Meubles et portes : ajoutés à la fin, ids 32 à 51.
+    expect(BlockId.BedRed).toBe(32);
+    expect(BlockId.Fence).toBe(51);
+    expect(BLOCK_COUNT).toBe(52);
   });
 
   it('eau : non solide, transparente, cassable, dans la palette (près du sable)', () => {

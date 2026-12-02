@@ -64,6 +64,9 @@ export const SOUNDS: Record<string, string[]> = {
   new_world: variants('new_world', 1),
   /** Entrée dans l'eau (son « goutte » Kenney Interface Sounds). */
   splash: variants('splash', 1),
+  /** Ouvrir / fermer une porte, une trappe, un portillon, une armoire, un coffre (Interface Sounds). */
+  open: variants('open', 1),
+  close: variants('close', 1),
 };
 
 /**

@@ -13,9 +13,14 @@ import { rleDecode, rleEncode } from './rle';
 
 /**
  * Migrations : MIGRATIONS[v] transforme un objet brut de version v en version v + 1.
- * Pour passer SAVE_VERSION à 2 : ajouter `1: (raw) => ({ ...raw, version: 2, ... })`.
+ * - 1 → 2 : ajout du tableau d'états des meubles (`states`), tout à zéro (aucun meuble en v1).
  */
-const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string, unknown>> = {};
+const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string, unknown>> = {
+  1: (raw) => {
+    const n = Number(raw.sizeX) * Number(raw.sizeY) * Number(raw.sizeZ);
+    return { ...raw, version: 2, states: new Uint8Array(Number.isInteger(n) && n > 0 && n <= 1 << 28 ? n : 0) };
+  },
+};
 
 function isFiniteNumber(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
@@ -52,6 +57,9 @@ export function validateSavedWorld(raw: unknown): SavedWorld | null {
     if (blocks instanceof ArrayBuffer) blocks = new Uint8Array(blocks);
     if (!(blocks instanceof Uint8Array)) return null;
     if (blocks.length !== o.sizeX * o.sizeY * o.sizeZ) return null;
+    let states = o.states;
+    if (states instanceof ArrayBuffer) states = new Uint8Array(states);
+    if (!(states instanceof Uint8Array) || states.length !== blocks.length) return null;
     const player = validatePlayer(o.player);
     if (!player) return null;
     if (!isFiniteNumber(o.seed)) return null;
@@ -64,6 +72,7 @@ export function validateSavedWorld(raw: unknown): SavedWorld | null {
       sizeZ: o.sizeZ,
       seed: o.seed,
       blocks,
+      states,
       player,
       selected: o.selected,
       savedAt,
@@ -416,9 +425,11 @@ export function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-interface StoredLocalWorld extends Omit<SavedWorld, 'blocks'> {
+interface StoredLocalWorld extends Omit<SavedWorld, 'blocks' | 'states'> {
   encoding: 'rle-base64';
   blocks: string;
+  /** États des meubles, RLE + base64 comme les blocs (v2 ; absent dans une sauvegarde v1). */
+  states?: string;
 }
 
 export class LocalStorageSaveStore implements SaveStore, PreviousWorldCapable {
@@ -441,7 +452,9 @@ export class LocalStorageSaveStore implements SaveStore, PreviousWorldCapable {
       const sx = o.sizeX, sy = o.sizeY, sz = o.sizeZ;
       if (!isPositiveInt(sx) || !isPositiveInt(sy) || !isPositiveInt(sz)) return null;
       const blocks = rleDecode(base64ToBytes(o.blocks), sx * sy * sz);
-      return validateSavedWorld({ ...o, blocks });
+      // v1 : pas d'états (la migration les crée). v2 : états obligatoires (sinon invalide).
+      const states = typeof o.states === 'string' ? rleDecode(base64ToBytes(o.states), sx * sy * sz) : undefined;
+      return validateSavedWorld({ ...o, blocks, states });
     } catch {
       return null;
     }
@@ -458,6 +471,7 @@ export class LocalStorageSaveStore implements SaveStore, PreviousWorldCapable {
       ...world,
       encoding: 'rle-base64',
       blocks: bytesToBase64(rleEncode(world.blocks)),
+      states: bytesToBase64(rleEncode(world.states)),
     };
     this.storage.setItem(this.key, JSON.stringify(stored));
   }
@@ -559,7 +573,7 @@ export class EmergencyBackedSaveStore implements SaveStore, EmergencySaveCapable
     if (!urgent) this.dropUnreadableEmergency();
     if (urgent && (!main || urgent.savedAt > main.savedAt)) {
       // Recopie dans le store principal (copie des blocs : l'appelant garde l'original).
-      const copy: SavedWorld = { ...urgent, blocks: urgent.blocks.slice() };
+      const copy: SavedWorld = { ...urgent, blocks: urgent.blocks.slice(), states: urgent.states.slice() };
       void this.primary
         .save(copy)
         .then(() => this.dropEmergencyIfNotNewerThan(copy.savedAt))
@@ -660,7 +674,7 @@ export class EmergencyBackedSaveStore implements SaveStore, EmergencySaveCapable
 
 // ---------- Mémoire (dernier recours, non persistant) ----------
 
-const copyWorld = (w: SavedWorld): SavedWorld => ({ ...w, blocks: w.blocks.slice() });
+const copyWorld = (w: SavedWorld): SavedWorld => ({ ...w, blocks: w.blocks.slice(), states: w.states.slice() });
 
 export class MemorySaveStore implements SaveStore, PreviousWorldCapable {
   private data: SavedWorld | null = null;

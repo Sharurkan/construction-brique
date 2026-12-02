@@ -129,7 +129,8 @@ html, body {
 }
 
 /* ---------- Palette ---------- */
-.cb-palette {
+/* Barre : onglets (blocs / meubles, fixes à gauche) + liste qui défile. */
+.cb-palette-bar {
   pointer-events: auto;
   position: absolute;
   left: 50%;
@@ -138,10 +139,56 @@ html, body {
   /* Réserve la place du joystick (gauche) et des boutons (droite). */
   max-width: calc(100% - 2 * (var(--cb-side) + var(--cb-margin) + 8px) - var(--cb-safe-l) - var(--cb-safe-r));
   display: flex;
+  align-items: stretch;
+  border-radius: 24px;
+  background: rgba(20, 30, 50, 0.38);
+  touch-action: pan-x;
+}
+.cb-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  gap: var(--cb-gap);
+  padding: var(--cb-pal-pad);
+  padding-right: calc(var(--cb-gap) + 2px);
+  /* Séparation nette entre les onglets et la liste. */
+  border-right: 3px solid rgba(255, 255, 255, 0.35);
+}
+.cb-tab {
+  flex: 0 0 auto;
+  position: relative;
+  width: var(--cb-slot);
+  height: var(--cb-slot);
+  padding: 0;
+  margin: 0;
+  border: 3px solid rgba(255, 255, 255, 0.55);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  touch-action: manipulation;
+  outline: none;
+  transition: transform 100ms ease-out, background-color 100ms;
+}
+.cb-tab .cb-tab-icon {
+  position: absolute;
+  inset: 4px;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.cb-tab.is-pressed { transform: scale(0.9); }
+.cb-tab[aria-selected='true'] {
+  background: var(--cb-yellow);
+  border: 4px solid #fff;
+  box-shadow: 0 0 0 3px var(--cb-ink), 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+.cb-tab:focus-visible { outline: 3px solid var(--cb-yellow); outline-offset: 2px; }
+.cb-palette {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
   gap: var(--cb-gap);
   padding: var(--cb-pal-pad);
   border-radius: 24px;
-  background: rgba(20, 30, 50, 0.38);
   overflow-x: auto;
   overflow-y: hidden;
   touch-action: pan-x;
@@ -150,6 +197,7 @@ html, body {
   -webkit-overflow-scrolling: touch;
 }
 .cb-palette::-webkit-scrollbar { display: none; }
+.cb-slot[hidden] { display: none; }
 .cb-slot {
   flex: 0 0 auto;
   position: relative;
@@ -317,5 +365,5 @@ html, body {
 }
 @media (prefers-reduced-motion: reduce) {
   .cb-rotate .cb-icon { animation: none; }
-  .cb-btn, .cb-slot { transition: none; }
+  .cb-btn, .cb-slot, .cb-tab { transition: none; }
 }

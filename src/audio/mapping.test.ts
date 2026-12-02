@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BlockId, type SoundName } from '../core/types';
 import { PALETTE } from '../engine/blocks';
+import { FURNITURE_PALETTE } from '../engine/furniture';
 import {
   SOUND_GROUPS,
   breakGroupFor,
@@ -85,6 +86,8 @@ describe('soundGroupFor', () => {
       select: 'select',
       newWorld: 'new_world',
       splash: 'splash',
+      open: 'open',
+      close: 'close',
     };
     for (const [name, group] of Object.entries(expected)) {
       expect(soundGroupFor(name as SoundName)).toBe(group);
@@ -102,6 +105,27 @@ describe('soundGroupFor', () => {
     expect(soundGroupFor('break', BlockId.Water)).toBe('break_soft');
     expect(soundGroupFor('place', BlockId.Water)).toBe('place');
     expect(soundGroupFor('step', BlockId.Water)).toBe('step_grass');
+  });
+});
+
+describe('meubles', () => {
+  it('casser un meuble : bois, ou doux pour lit / canapé / tapis / plante', () => {
+    for (const id of [BlockId.Wardrobe, BlockId.Table, BlockId.ChairRed, BlockId.Bookshelf, BlockId.Lamp, BlockId.Chest,
+      BlockId.DoorWood, BlockId.DoorGlass, BlockId.Trapdoor, BlockId.Gate, BlockId.Fence]) {
+      expect(soundGroupFor('break', id)).toBe('break_wood');
+    }
+    for (const id of [BlockId.BedRed, BlockId.BedBlue, BlockId.SofaRed, BlockId.SofaBlue, BlockId.Rug, BlockId.Plant]) {
+      expect(soundGroupFor('break', id)).toBe('break_soft');
+    }
+  });
+
+  it('tout meuble de la palette a des groupes connus ; ouvrir / fermer ont leur son', () => {
+    for (const id of FURNITURE_PALETTE) {
+      expect(SOUND_GROUPS).toContain(breakGroupFor(id));
+      expect(SOUND_GROUPS).toContain(stepGroupFor(id));
+    }
+    expect(soundGroupFor('open', BlockId.DoorWood)).toBe('open');
+    expect(soundGroupFor('close', BlockId.Chest)).toBe('close');
   });
 });
 
