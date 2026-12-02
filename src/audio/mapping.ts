@@ -4,6 +4,7 @@
  * (elle viendra de `src/assets/manifest.ts`, export SOUNDS).
  */
 import { BlockId, type SoundName } from '../core/types';
+import { furnitureDef } from '../engine/furniture';
 
 export const SOUND_GROUPS = [
   'break_wood',
@@ -19,6 +20,8 @@ export const SOUND_GROUPS = [
   'select',
   'new_world',
   'splash',
+  'open',
+  'close',
 ] as const;
 
 export type SoundGroup = (typeof SOUND_GROUPS)[number];
@@ -27,6 +30,9 @@ export type SoundGroup = (typeof SOUND_GROUPS)[number];
 export type Material = 'wood' | 'stone' | 'glass' | 'soft';
 
 export function materialOf(id: BlockId | undefined): Material {
+  // Meubles : bois, sauf lit, canapé, tapis et plante (doux) — voir engine/furniture.ts.
+  const f = id === undefined ? undefined : furnitureDef(id);
+  if (f) return f.material;
   switch (id) {
     case BlockId.Log:
     case BlockId.Planks:
@@ -98,6 +104,10 @@ export function soundGroupFor(name: SoundName, blockId?: BlockId): SoundGroup {
       return 'new_world';
     case 'splash':
       return 'splash'; // entrée dans l'eau
+    case 'open':
+      return 'open'; // porte, trappe, portillon, armoire, coffre
+    case 'close':
+      return 'close';
   }
 }
 
