@@ -1,19 +1,18 @@
 /**
- * Démo comparative des MEUBLES et des PORTES (rien n'est intégré au jeu).
+ * Démo des MEUBLES et des PORTES, style « Blocs » (le style retenu, intégré au jeu dans
+ * src/game/furniture/ ; le style B « Kenney », modèles glTF, n'a pas été retenu et a été retiré).
  *
  * La pièce est construite avec le VRAI moteur (World + WorldRenderer + atlas Kenney réel), avec
  * le même éclairage que le jeu (aucune lumière : ombrage par face cuit), le même brouillard,
- * le même champ de vision (70°) et le vrai ciel en blocs. Deux styles de meubles basculables :
- *   A. « Blocs »  : pavés texturés avec les tuiles du jeu (demos/furniture/blocks-style.ts) ;
- *   B. « Kenney » : modèles glTF des packs Kenney CC0 (demos/furniture/kenney-style.ts).
- * Paramètres d'URL : ?style=b · ?view=child|door · ?open · ?pause · ?nonames
+ * le même champ de vision (70°) et le vrai ciel en blocs. Meubles : pavés texturés avec les
+ * tuiles du jeu (demos/furniture/blocks-style.ts).
+ * Paramètres d'URL : ?view=child|door · ?open · ?pause · ?nonames
  */
 import * as THREE from 'three';
 import { WorldRenderer } from '../src/engine';
 import { loadBlockTextures } from '../src/game/atlas';
 import { createGameSky } from '../src/game/sky/sky';
 import { buildBlocksStyle, type FurnitureStyle } from './furniture/blocks-style';
-import { buildKenneyStyle } from './furniture/kenney-style';
 import {
   FLOOR, KIND_LABEL, MAIN_DOOR, PLACEMENTS, ROOM, buildRoomWorld, placementBox, stepOpenables, type Kind, type Openable,
 } from './furniture/layout';
@@ -173,37 +172,15 @@ function pick(x: number, y: number): void {
   if (best) best.target = best.target > 0.5 ? 0 : 1;
 }
 
-// ---------- Styles ----------
+// ---------- Style « Blocs » ----------
 let style: FurnitureStyle | null = null;
-let styleKey: 'a' | 'b' = params.get('style') === 'b' ? 'b' : 'a';
-const styles: Partial<Record<'a' | 'b', FurnitureStyle>> = {};
-let kenneyPromise: Promise<FurnitureStyle> | null = null;
 
-function setStyle(key: 'a' | 'b'): void {
-  const next = styles[key];
-  if (!next) return;
-  // Reprend l'état ouvert/fermé de l'autre style, case par case.
-  if (style && style !== next) {
-    for (const o of next.openables) {
-      const prev = style.openables.find((p) => p.placement === o.placement);
-      if (prev) {
-        o.t = prev.t;
-        o.target = prev.target;
-        o.apply(o.t * o.t * (3 - 2 * o.t));
-      }
-    }
-    scene.remove(style.group);
-  }
+function setStyle(next: FurnitureStyle): void {
   style = next;
-  styleKey = key;
   scene.add(next.group);
   next.commit();
-  for (const b of document.querySelectorAll<HTMLButtonElement>('.style')) b.classList.toggle('on', b.dataset.s === key);
   renderLegend();
   syncDoorsButton();
-  const u = new URL(location.href);
-  u.searchParams.set('style', key);
-  history.replaceState(null, '', u);
 }
 
 // ---------- Boutons ----------
@@ -248,18 +225,6 @@ namesBtn.addEventListener('click', () => {
   namesBtn.classList.toggle('on', showNames);
 });
 
-for (const b of document.querySelectorAll<HTMLButtonElement>('.style')) {
-  b.addEventListener('click', async () => {
-    const key = b.dataset.s as 'a' | 'b';
-    if (key === 'b' && !styles.b && kenneyPromise) {
-      b.disabled = true;
-      await kenneyPromise.catch(() => null);
-      b.disabled = false;
-    }
-    setStyle(key);
-  });
-}
-
 // ---------- Étiquettes (noms au-dessus des meubles) ----------
 const labelsEl = document.getElementById('labels')!;
 const labels: { el: HTMLElement; p: THREE.Vector3; kind: Kind }[] = [];
@@ -288,7 +253,7 @@ function updateLabels(): void {
   for (const l of labels) {
     tmp.copy(l.p).project(camera);
     const behind = tmp.z > 1;
-    const hidden = !on || behind || (l.kind === 'trapdoor' && styleKey === 'b');
+    const hidden = !on || behind;
     l.el.style.display = hidden ? 'none' : 'block';
     if (hidden) continue;
     const x = (tmp.x * 0.5 + 0.5) * window.innerWidth;
@@ -298,24 +263,24 @@ function updateLabels(): void {
 }
 
 // ---------- Légende ----------
-interface CardInfo { kind: Kind; a: string; b: string }
+interface CardInfo { kind: Kind; a: string }
 const CARDS: CardInfo[] = [
-  { kind: 'bed', a: 'laine teintée + planches', b: 'bedSingle.glb (recoloré)' },
-  { kind: 'wardrobe', a: 'planches + rondin, 2 battants', b: 'bookcaseClosedDoors.glb' },
-  { kind: 'table', a: 'planches + rondins', b: 'tableRound.glb (étirée en hauteur)' },
-  { kind: 'chair', a: 'planches + coussin laine', b: 'chairCushion.glb (recoloré)' },
-  { kind: 'bookshelf', a: 'planches + livres en laine', b: 'bookcaseOpen.glb + books.glb' },
-  { kind: 'sofa', a: 'laine teintée', b: 'loungeSofa.glb (recoloré)' },
-  { kind: 'lamp', a: 'rondin + laine jaune', b: 'lampRoundFloor.glb' },
-  { kind: 'chest', a: 'planches + trésor (or…)', b: 'chest.glb · Survival Kit' },
-  { kind: 'plant', a: 'sable teinté + feuilles', b: 'pottedPlant.glb' },
-  { kind: 'rug', a: 'laine (3 couleurs)', b: 'rugRectangle.glb' },
-  { kind: 'door', a: 'planches + poignée or', b: 'doorway.glb' },
-  { kind: 'doorGlass', a: 'planches peintes + verre', b: 'doorwayFront.glb' },
-  { kind: 'doubleDoor', a: '2 battants peints', b: '2 × doorway.glb (miroir)' },
-  { kind: 'trapdoor', a: 'planches, gond au sol', b: 'aucun modèle CC0 Kenney' },
-  { kind: 'gate', a: 'planches + poteaux rondin', b: 'fence-gate.glb · Fantasy Town' },
-  { kind: 'fence', a: 'rondins + planches', b: 'fence.glb · Fantasy Town' },
+  { kind: 'bed', a: 'laine teintée + planches' },
+  { kind: 'wardrobe', a: 'planches + rondin, 2 battants' },
+  { kind: 'table', a: 'planches + rondins' },
+  { kind: 'chair', a: 'planches + coussin laine' },
+  { kind: 'bookshelf', a: 'planches + livres en laine' },
+  { kind: 'sofa', a: 'laine teintée' },
+  { kind: 'lamp', a: 'rondin + laine jaune' },
+  { kind: 'chest', a: 'planches + trésor (or…)' },
+  { kind: 'plant', a: 'sable teinté + feuilles' },
+  { kind: 'rug', a: 'laine (3 couleurs)' },
+  { kind: 'door', a: 'planches + poignée or' },
+  { kind: 'doorGlass', a: 'planches peintes + verre' },
+  { kind: 'doubleDoor', a: '2 battants peints' },
+  { kind: 'trapdoor', a: 'planches, gond au sol' },
+  { kind: 'gate', a: 'planches + poteaux rondin' },
+  { kind: 'fence', a: 'rondins + planches' },
 ];
 
 const legendEl = document.getElementById('legend')!;
@@ -324,19 +289,13 @@ const fmt = (n: number): string => Math.round(n).toLocaleString('fr-FR');
 function renderLegend(): void {
   if (!style) return;
   const s = style.stats;
-  const isA = styleKey === 'a';
-  const head = isA
-    ? `<b class="t">A · Blocs</b><span>Pavés texturés avec les tuiles <b>Kenney Voxel Pack (CC0)</b> déjà dans le jeu (atlas réel) — aucun fichier ajouté, formes construites en code.</span>`
-    : `<b class="t">B · Kenney</b><span>Modèles 3D <b>CC0</b> : Kenney <b>Furniture Kit 2.0</b> (+ coffre <i>Survival Kit</i>, barrière <i>Fantasy Town Kit</i>) — 15 fichiers .glb + 2 textures, 242 Ko.</span>`;
-  const cost = isA
-    ? `${fmt(s.triangles)} tri · ${s.drawCalls} draw calls · ${s.pieces} pavés · 1 géométrie`
-    : `${fmt(s.triangles)} tri · ${s.drawCalls} draw calls · ${s.pieces} modèles · ${s.uniqueGeometries} géométries uniques`;
+  const head = `<b class="t">Blocs</b><span>Pavés texturés avec les tuiles <b>Kenney Voxel Pack (CC0)</b> déjà dans le jeu (atlas réel) — aucun fichier ajouté, formes construites en code.</span>`;
+  const cost = `${fmt(s.triangles)} tri · ${s.drawCalls} draw calls · ${s.pieces} pavés · 1 géométrie`;
   const cards = CARDS.map((c) => {
-    const missing = !isA && c.kind === 'trapdoor';
     const v = s.perKind[c.kind];
-    const costTxt = missing ? '—' : isA ? `${v ?? 0} pavés · ${(v ?? 0) * 12} tri` : `${fmt(v ?? 0)} tri`;
-    return `<div class="card${missing ? ' missing' : ''}"><div class="n">${KIND_LABEL[c.kind]}</div>` +
-      `<div class="src">${isA ? c.a : c.b}</div><span class="c">${costTxt}</span></div>`;
+    const costTxt = `${v ?? 0} pavés · ${(v ?? 0) * 12} tri`;
+    return `<div class="card"><div class="n">${KIND_LABEL[c.kind]}</div>` +
+      `<div class="src">${c.a}</div><span class="c">${costTxt}</span></div>`;
   }).join('');
   legendEl.innerHTML = `<div class="head">${head}<span class="cost" id="cost">${cost}</span></div><div class="grid">${cards}</div>`;
 }
@@ -386,14 +345,7 @@ async function main(): Promise<void> {
   worldRenderer.rebuildAll();
   sky = params.has('nosky') ? null : createGameSky(tiles);
 
-  styles.a = buildBlocksStyle(atlas);
-  kenneyPromise = buildKenneyStyle().then((s) => {
-    styles.b = s;
-    return s;
-  });
-  kenneyPromise.catch((err) => console.error('[meubles] style B indisponible', err));
-  if (styleKey === 'b') await kenneyPromise;
-  setStyle(styleKey);
+  setStyle(buildBlocksStyle(atlas));
   if (params.has('open')) {
     for (const o of style!.openables) {
       o.target = 1;
@@ -402,9 +354,9 @@ async function main(): Promise<void> {
   document.getElementById('loading')!.remove();
   loop();
   Object.assign(window, {
-    scene, camera, renderer, styles, world, worldRenderer, CHILD_POS,
+    scene, camera, renderer, world, worldRenderer, CHILD_POS,
     getStyle: () => style,
-    setStyle, setView,
+    setView,
     toggleAll: (v: number) => style?.openables.forEach((o) => (o.target = v)),
     setLook: (v: View, yaw: number, pitch: number) => { look[v].yaw = yaw; look[v].pitch = pitch; camInit = false; },
   });

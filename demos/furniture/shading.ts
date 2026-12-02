@@ -5,8 +5,8 @@
  * luminosité fixe selon son orientation (FACE_LIGHT de src/engine/mesher.ts) :
  *   +X 0.78 · −X 0.72 · +Y 1.00 · −Y 0.55 · +Z 0.88 · −Z 0.84
  * On applique ici la même règle, calculée à partir de la normale MONDE (pondérée par n², exacte
- * pour les faces alignées sur les axes, douce pour les faces penchées des modèles Kenney et pour
- * les portes en cours de rotation). Brouillard identique (Fog de la scène).
+ * pour les faces alignées sur les axes, douce pour les portes en cours de rotation). Brouillard
+ * identique (Fog de la scène). Le jeu reprend ce fichier dans src/game/furniture/shading.ts.
  */
 import * as THREE from 'three';
 import type { TextureAtlas } from '../../src/engine';
@@ -120,68 +120,4 @@ export function createBoxMaterials(atlas: TextureAtlas): BoxMaterials {
     cutout: make(0.5, { side: THREE.DoubleSide }),
     blend: make(0.02, { transparent: true, depthWrite: false, side: THREE.FrontSide }),
   };
-}
-
-// ---------------------------------------------------------------------------
-// Style B : modèles glTF Kenney → MeshBasicMaterial (couleurs d'origine) + ombrage « jeu ».
-// ---------------------------------------------------------------------------
-
-const cache = new Map<string, THREE.MeshBasicMaterial>();
-
-function patchBasic(mat: THREE.MeshBasicMaterial): void {
-  mat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying float vGameShade;\n${GAME_FACE_LIGHT_GLSL}`)
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vec3 gwN = mat3(modelMatrix) * normal;
-        #ifdef USE_INSTANCING
-          gwN = mat3(modelMatrix) * mat3(instanceMatrix) * normal;
-        #endif
-        vGameShade = gameFaceLight(normalize(gwN));`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vGameShade;')
-      .replace('#include <opaque_fragment>', 'outgoingLight *= vGameShade;\n#include <opaque_fragment>');
-  };
-  mat.customProgramCacheKey = () => 'game-shade';
-}
-
-/**
- * Convertit un matériau glTF (MeshStandardMaterial) en matériau non éclairé « jeu » ; les
- * matériaux identiques (même couleur / texture / opacité) sont partagés entre modèles.
- * `recolor` remplace la couleur de base (variantes de couleur du lit, du canapé).
- */
-export function toGameMaterial(src: THREE.Material, recolor?: number, srgbFactors = false): THREE.MeshBasicMaterial {
-  const s = src as THREE.MeshStandardMaterial;
-  const color = recolor !== undefined ? new THREE.Color(recolor) : (s.color ?? new THREE.Color(1, 1, 1)).clone();
-  // Furniture Kit (export 2018) : les baseColorFactor sont des valeurs sRGB (orange bois 0.90/0.60/0.39
-  // de l'aperçu Kenney) et non linéaires comme le veut glTF ; sans correction tout paraît délavé.
-  if (srgbFactors && recolor === undefined) color.convertSRGBToLinear();
-  const map = s.map ?? null;
-  const transparent = s.transparent || s.opacity < 1;
-  const key = `${color.getHexString()}|${map?.uuid ?? '-'}|${s.opacity}|${transparent}`;
-  let mat = cache.get(key);
-  if (!mat) {
-    mat = new THREE.MeshBasicMaterial({
-      color,
-      map,
-      transparent,
-      opacity: s.opacity,
-      depthWrite: !transparent,
-      side: THREE.FrontSide,
-    });
-    if (map) {
-      map.magFilter = THREE.NearestFilter; // palette Kenney (colormap) : aplats nets
-      map.colorSpace = THREE.SRGBColorSpace;
-    }
-    patchBasic(mat);
-    cache.set(key, mat);
-  }
-  return mat;
-}
-
-export function sharedGameMaterialCount(): number {
-  return cache.size;
 }
