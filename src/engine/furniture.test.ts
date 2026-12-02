@@ -35,7 +35,7 @@ describe('meubles : définitions', () => {
     expect(ids[0]).toBe(32);
     expect(ids[ids.length - 1]).toBe(51);
     expect(ids.length).toBe(20);
-    expect(BLOCK_COUNT).toBe(52);
+    expect(BLOCK_COUNT).toBe(53);
     for (const id of ids) {
       expect(BLOCKS[id as BlockId].transparent).toBe(true); // ne cachent pas les faces voisines
       expect(PALETTE).not.toContain(id);

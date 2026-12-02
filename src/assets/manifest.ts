@@ -34,6 +34,7 @@ export const TEXTURE_TILE_KEYS = [
   'bedrock',
   'glass_frame', // base des blocs pleins d'or, d'émeraude et de diamant (recolorée, voir GEM_BLOCK_TILES)
   'water', // opaque dans le PNG : semi-transparence et teinte données par le matériau eau
+  'lava', // non éclairée et animée par le matériau des chunks (voir engine/materials.ts)
 ] as const;
 
 export type TextureTileKey = (typeof TEXTURE_TILE_KEYS)[number];
@@ -87,6 +88,8 @@ export const ICONS: Record<string, string> = {
   btn_fullscreen_exit: `${BASE}icons/btn_fullscreen_exit.svg`,
   btn_sound_on: `${BASE}icons/btn_sound_on.svg`,
   btn_sound_off: `${BASE}icons/btn_sound_off.svg`,
+  /** Bouton FRAPPER (épée en diamant, mode monstres seulement). */
+  btn_sword: `${BASE}icons/btn_sword.svg`,
 };
 
 /** Andika (SIL, OFL 1.1). Nom de famille CSS conseillé : 'Andika'. */

@@ -25,14 +25,22 @@ import type { TextureAtlas } from './atlas';
 const vertexShader = /* glsl */ `
 attribute float tile;
 attribute float shade;
+// Lave (tuile uLavaTile, −1 = absente) : tout se fait ici, par sommet, avec des uniformes
+// calculés côté CPU (WorldRenderer.setTime) : décalage d'UV (la tuile défile lentement, les
+// quads fusionnés du greedy mesher restent valables puisque les UV sont en blocs) et luminosité
+// fixe qui « respire » (non éclairée : ni ombrage de face ni AO). Aucun coût par fragment.
+uniform float uLavaTile;
+uniform vec2 uLavaOff;
+uniform float uLavaGlow;
 varying vec2 vUv;
 varying float vTile;
 varying float vShade;
 #include <fog_pars_vertex>
 void main() {
-  vUv = uv;
+  float lava = 1.0 - step(0.5, abs(tile - uLavaTile));
+  vUv = uv + uLavaOff * lava;
   vTile = tile;
-  vShade = shade;
+  vShade = mix(shade, uLavaGlow, lava);
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -313,8 +321,12 @@ export interface ChunkMaterials {
    * (même horloge que les gemmes : WorldRenderer.setTime).
    */
   water: THREE.ShaderMaterial;
+  /** Animation de la lave (temps en secondes) : défilement de la tuile et pulsation lumineuse. */
+  setLavaTime(seconds: number): void;
   dispose(): void;
 }
+
+const fract = (x: number): number => x - Math.floor(x);
 
 export function createChunkMaterials(atlas: TextureAtlas): ChunkMaterials {
   // Uniformes d'atlas PARTAGÉS (mêmes objets) par les quatre matériaux.
@@ -326,6 +338,14 @@ export function createChunkMaterials(atlas: TextureAtlas): ChunkMaterials {
     uTileSize: { value: atlas.tileSize },
     uTilesPerRow: { value: atlas.tilesPerRow },
   };
+  // Lave : uniformes communs aux passes opaque / découpée / mélangée (seule l'opaque en contient).
+  // tileIndex renvoie la tuile 0 pour une clé absente : on la reconnaît à une clé impossible.
+  const lavaTile = atlas.tileIndex('lava');
+  const lava = {
+    uLavaTile: { value: lavaTile !== atlas.tileIndex('\u0000absente') ? lavaTile : -1 },
+    uLavaOff: { value: new THREE.Vector2() },
+    uLavaGlow: { value: 1.12 },
+  };
 
   const make = (alphaTest: number, opts: THREE.ShaderMaterialParameters) =>
     new THREE.ShaderMaterial({
@@ -333,6 +353,7 @@ export function createChunkMaterials(atlas: TextureAtlas): ChunkMaterials {
       fragmentShader,
       uniforms: {
         ...shared,
+        ...lava,
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
         uAlphaTest: { value: alphaTest },
         uOpacity: { value: 1 },
@@ -391,6 +412,10 @@ export function createChunkMaterials(atlas: TextureAtlas): ChunkMaterials {
     blend,
     gem,
     water,
+    setLavaTime(t: number) {
+      lava.uLavaOff.value.set(fract(t * 0.06), fract(t * 0.035));
+      lava.uLavaGlow.value = 1.12 + 0.1 * Math.sin(t * 2.2);
+    },
     dispose() {
       opaque.dispose();
       cutout.dispose();

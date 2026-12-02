@@ -89,6 +89,10 @@ export const BLOCKS: Record<BlockId, BlockDef> = {
   [BlockId.Trapdoor]: furn(BlockId.Trapdoor, 'planks', 0xdcb48a),
   [BlockId.Gate]: furn(BlockId.Gate, 'planks', 0xfff0d0),
   [BlockId.Fence]: furn(BlockId.Fence, 'log_side', 0x6b4a2a),
+  // Lave : bloc plein (solide : on ne s'y enfonce jamais, donc jamais coincé), maillé dans la
+  // passe opaque mais non éclairé et animé (isLava, voir materials.ts). Rebond de l'enfant et
+  // « pouf » des monstres : game/lava.ts et game/monsters/.
+  [BlockId.Lava]: def(BlockId.Lava, all('lava'), 0xff6a1a),
 };
 
 /** Bloc « meuble » (voir le commentaire ci-dessus). */
@@ -107,6 +111,7 @@ export const PALETTE: BlockId[] = [
   BlockId.Dirt,
   BlockId.Sand,
   BlockId.Water,
+  BlockId.Lava,
   BlockId.Stone,
   BlockId.Cobblestone,
   BlockId.Brick,
@@ -172,6 +177,11 @@ export function isGem(id: BlockId): boolean {
  */
 export function isWater(id: number): boolean {
   return id === BlockId.Water;
+}
+
+/** Lave : bloc plein opaque dont la tuile est non éclairée et défile (matériau des chunks). */
+export function isLava(id: number): boolean {
+  return id === BlockId.Lava;
 }
 
 export function isValidBlockId(id: number): id is BlockId {

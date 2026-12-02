@@ -70,6 +70,12 @@ export enum BlockId {
   Trapdoor,
   Gate,
   Fence,
+  /**
+   * Lave (id 52) : bloc PLEIN (solide, on ne s'y enfonce jamais), lumineux et animé. Ne coule
+   * pas, ne brûle rien. Marcher dessus fait rebondir l'enfant (aucun dégât) ; un monstre y fait
+   * « pouf » et réapparaît plus loin. Jamais générée : seulement posée par le joueur.
+   */
+  Lava,
 }
 
 /** Clé de tuile dans l'atlas (ex. 'grass_top'). L'atlas final viendra du pack choisi en Phase 2. */
