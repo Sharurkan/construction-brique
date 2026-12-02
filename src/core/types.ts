@@ -204,8 +204,17 @@ export interface SaveStore {
 
 // ---------- Sons (Phase 2) ----------
 export type SoundName = 'break' | 'place' | 'step' | 'jump' | 'click' | 'select' | 'newWorld' | 'splash' | 'open' | 'close';
+export interface SoundOptions {
+  blockId?: BlockId;
+  rate?: number;
+  volume?: number;
+}
 export interface SoundPlayer {
-  play(name: SoundName, opts?: { blockId?: BlockId }): void;
+  /**
+   * `rate` : hauteur (1 = normale, multipliée par la petite variation aléatoire) ; `volume` :
+   * 0..1 relatif au volume global (défaut 1). Utilisés par le mode monstres (« boing » grave…).
+   */
+  play(name: SoundName, opts?: SoundOptions): void;
   /** Doit être appelé sur un geste utilisateur (politique autoplay). */
   unlock(): void;
 }

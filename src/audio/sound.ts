@@ -6,7 +6,7 @@
  * - Une URL manquante, un fichier introuvable ou un décodage raté = silence, jamais d'erreur.
  * - Préférence son on/off mémorisée en localStorage (dans try/catch : mode privé, quota…).
  */
-import type { BlockId, SoundName, SoundPlayer } from '../core/types';
+import type { SoundName, SoundOptions, SoundPlayer } from '../core/types';
 import { SOUND_GROUPS, pickVariant, pitchVariation, soundGroupFor, type SoundGroup } from './mapping';
 
 export type SoundSources = Partial<Record<string, string[]>>;
@@ -130,7 +130,7 @@ export class WebAudioSoundPlayer implements SoundPlayer {
     }
   }
 
-  play(name: SoundName, opts?: { blockId?: BlockId }): void {
+  play(name: SoundName, opts?: SoundOptions): void {
     if (!this.on || !this.ctx || !this.master) return;
     try {
       const group = soundGroupFor(name, opts?.blockId);
@@ -143,9 +143,22 @@ export class WebAudioSoundPlayer implements SoundPlayer {
       if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
       const src = this.ctx.createBufferSource();
       src.buffer = list[pickVariant(list.length, this.rand)];
-      src.playbackRate.value = pitchVariation(this.rand);
-      src.connect(this.master);
-      src.onended = () => src.disconnect();
+      src.playbackRate.value = pitchVariation(this.rand) * (opts?.rate ?? 1);
+      const volume = opts?.volume;
+      if (volume !== undefined && volume !== 1) {
+        // Volume relatif : petit nœud de gain propre à ce son (créé seulement si demandé).
+        const gain = this.ctx.createGain();
+        gain.gain.value = Math.max(0, volume);
+        src.connect(gain);
+        gain.connect(this.master);
+        src.onended = () => {
+          src.disconnect();
+          gain.disconnect();
+        };
+      } else {
+        src.connect(this.master);
+        src.onended = () => src.disconnect();
+      }
       src.start();
     } catch {
       /* silence, jamais d'erreur */

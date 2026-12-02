@@ -111,3 +111,37 @@ describe('WebAudioSoundPlayer', () => {
     expect(ctx.played).toEqual([{ tag: 'p.ogg' }]);
   });
 });
+
+describe('WebAudioSoundPlayer – hauteur et volume', () => {
+  it('rate multiplie la hauteur, volume passe par un gain propre au son', async () => {
+    const ctx = fakeContext();
+    const rates: number[] = [];
+    const gains: Array<{ gain: { value: number } }> = [];
+    const makeSrc = ctx.createBufferSource;
+    ctx.createBufferSource = () => {
+      const s = makeSrc();
+      const start = s.start.bind(s);
+      s.start = () => {
+        rates.push(s.playbackRate.value);
+        start();
+      };
+      return s;
+    };
+    const makeGain = ctx.createGain;
+    ctx.createGain = () => {
+      const g = makeGain();
+      gains.push(g);
+      return g;
+    };
+    // rand = 0,5 : aucune variation aléatoire de hauteur.
+    const p = new WebAudioSoundPlayer({ jump: ['j.ogg'] }, { createContext: () => ctx as unknown as AudioContext, fetchBuffer, rand: () => 0.5 });
+    p.setEnabled(true);
+    p.unlock();
+    await flush();
+    gains.length = 0; // gain maître
+    p.play('jump');
+    p.play('jump', { rate: 0.75, volume: 0.5 });
+    expect(rates).toEqual([1, 0.75]);
+    expect(gains.map((g) => g.gain.value)).toEqual([0.5]);
+  });
+});
