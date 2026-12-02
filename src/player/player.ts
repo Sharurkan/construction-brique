@@ -79,7 +79,7 @@ export class Player {
   autoJump = true;
   /**
    * Élan horizontal EXTERNE (poussée d'un monstre, rebond sur la lave), en blocs / s. Il s'ajoute
-   * à la marche, est presque conservé en l'air et vite freiné au sol ; un mur l'annule sur son
+   * à la marche, est presque conservé en l'air et vite freiné au sol ; au sol, un mur l'annule sur son
    * axe (jamais de poussée « en boucle » contre un mur). Voir `impulse()`.
    */
   readonly push = { x: 0, z: 0 };
@@ -263,9 +263,11 @@ export class Player {
     const blockedX = this.moveAxis(world, 0, dx);
     const blockedZ = this.moveAxis(world, 2, dz);
     if (pushed) {
-      // Mur : l'élan s'arrête sur cet axe. Au sol, freinage fort ; en l'air, presque conservé.
-      if (blockedX) push.x = 0;
-      if (blockedZ) push.z = 0;
+      // Mur : au sol, l'élan s'arrête sur cet axe (jamais de poussée en boucle contre un mur).
+      // En l'air, il est gardé : un rebond passe ainsi par-dessus une marche d'un bloc.
+      if (blockedX && this.onGround) push.x = 0;
+      if (blockedZ && this.onGround) push.z = 0;
+      // Au sol, freinage fort ; en l'air, presque conservé.
       const k = Math.exp(-h * (this.onGround ? PUSH_GROUND_DRAG : PUSH_AIR_DRAG));
       push.x *= k;
       push.z *= k;
