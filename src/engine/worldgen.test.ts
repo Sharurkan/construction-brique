@@ -29,8 +29,8 @@ describe('generateWorld', () => {
     expect(counts.get(BlockId.Leaves)! > 0).toBe(true);
 
     // Colonne type : herbe en surface, 3 couches de terre, pierre dessous.
-    const x = 48;
-    const z = 48;
+    const x = w.sizeX / 2;
+    const z = w.sizeZ / 2;
     let top = w.sizeY - 1;
     while (w.getBlock(x, top, z) === BlockId.Air) top--;
     expect(top).toBeGreaterThanOrEqual(12);
@@ -39,7 +39,7 @@ describe('generateWorld', () => {
     for (let i = 1; i <= 3; i++) expect(w.getBlock(x, top - i, z)).toBe(BlockId.Dirt);
     expect(w.getBlock(x, top - 4, z)).toBe(BlockId.Stone);
     expect(w.getBlock(x, 1, z)).toBe(BlockId.Stone);
-    expect(w.takeDirtyChunks().length).toBe(108);
+    expect(w.takeDirtyChunks().length).toBe(w.chunksX * w.chunksY * w.chunksZ);
   });
 
   it('findSpawn : au centre, posé sur le sol, tête dégagée', () => {
@@ -47,8 +47,8 @@ describe('generateWorld', () => {
       const w = new World();
       generateWorld(w, seed);
       const s = findSpawn(w);
-      expect(Math.abs(s.x - 48.5)).toBeLessThan(4);
-      expect(Math.abs(s.z - 48.5)).toBeLessThan(4);
+      expect(Math.abs(s.x - (w.sizeX / 2 + 0.5))).toBeLessThan(4);
+      expect(Math.abs(s.z - (w.sizeZ / 2 + 0.5))).toBeLessThan(4);
       expect(w.isSolid(s.x, s.y - 1, s.z)).toBe(true);
       expect(w.isSolid(s.x, s.y, s.z)).toBe(false);
       expect(w.isSolid(s.x, s.y + 1, s.z)).toBe(false);

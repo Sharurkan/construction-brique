@@ -32,7 +32,7 @@ export class DebugOverlay {
       `fps        ${fps.toFixed(0)}\n` +
       `triangles  ${r.triangles} / ${s.triangles}\n` +
       `draw calls ${r.calls} (meshes ${s.meshes} · gemmes ${s.gemMeshes} · eau ${s.waterMeshes})\n` +
-      `chunk      ${s.avgChunkMs.toFixed(2)} ms · attente ${s.pending}\n` +
+      `chunk      ${s.avgChunkMs.toFixed(2)} ms · attente ${s.pending} · cachés ${s.hiddenChunks}\n` +
       `pixelRatio ${this.renderer.getPixelRatio().toFixed(2)}` +
       this.extra();
   }

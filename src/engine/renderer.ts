@@ -33,6 +33,8 @@ export interface WorldRendererStats {
   lastChunkMs: number;
   /** Durée moyenne glissante d'un remaillage de chunk, en ms. */
   avgChunkMs: number;
+  /** Chunks cachés par la distance de vue (voir cull()). */
+  hiddenChunks: number;
   /** Chunks en attente de remaillage. */
   pending: number;
 }
@@ -54,6 +56,7 @@ export class WorldRenderer {
     lastChunkMs: 0,
     avgChunkMs: 0,
     pending: 0,
+    hiddenChunks: 0,
   };
 
   private readonly atlas: TextureAtlas;
@@ -86,14 +89,30 @@ export class WorldRenderer {
     if (this.queue.size === 0) return 0;
     let keys: number[];
     if (focus && this.queue.size > maxChunksPerFrame) {
-      const all = Array.from(this.queue);
-      const d = (k: number) => {
-        const [cx, cy, cz] = this.decode(k);
-        const h = CHUNK_SIZE / 2;
-        return (cx * CHUNK_SIZE + h - focus.x) ** 2 + (cy * CHUNK_SIZE + h - focus.y) ** 2 + (cz * CHUNK_SIZE + h - focus.z) ** 2;
-      };
-      all.sort((a, b) => d(a) - d(b));
-      keys = all.slice(0, maxChunksPerFrame);
+      // Les plus proches seulement : une passe par chunk demandé (pas de tri de toute la file,
+      // qui peut compter des centaines de chunks après un chargement).
+      keys = [];
+      const h = CHUNK_SIZE / 2;
+      const { chunksX } = this.world;
+      const cxz = chunksX * this.world.chunksZ;
+      for (let n = 0; n < maxChunksPerFrame; n++) {
+        let best = -1;
+        let bestD = Infinity;
+        for (const k of this.queue) {
+          if (keys.includes(k)) continue;
+          const cy = Math.floor(k / cxz);
+          const r = k - cy * cxz;
+          const cz = Math.floor(r / chunksX);
+          const cx = r - cz * chunksX;
+          const d = (cx * CHUNK_SIZE + h - focus.x) ** 2 + (cy * CHUNK_SIZE + h - focus.y) ** 2 + (cz * CHUNK_SIZE + h - focus.z) ** 2;
+          if (d < bestD) {
+            bestD = d;
+            best = k;
+          }
+        }
+        if (best < 0) break;
+        keys.push(best);
+      }
     } else {
       keys = [];
       for (const k of this.queue) {
@@ -107,6 +126,35 @@ export class WorldRenderer {
     }
     this.stats.pending = this.queue.size;
     return keys.length;
+  }
+
+  /**
+   * Distance de vue horizontale (blocs) : un chunk dont la boîte est entièrement plus loin du
+   * point donné à cull() n'est pas dessiné (caché par le brouillard de toute façon).
+   */
+  viewDistance = Infinity;
+
+  /**
+   * Cache (visible = false) les chunks au-delà de viewDistance autour de `focus` (caméra), en
+   * distance horizontale à la boîte du chunk. À appeler chaque frame, après update().
+   */
+  cull(focus: { x: number; z: number }): void {
+    const vd2 = this.viewDistance * this.viewDistance;
+    let hidden = 0;
+    for (const [k, e] of this.chunks) {
+      const [cx, , cz] = this.decode(k);
+      const x0 = cx * CHUNK_SIZE;
+      const z0 = cz * CHUNK_SIZE;
+      const dx = focus.x < x0 ? x0 - focus.x : focus.x > x0 + CHUNK_SIZE ? focus.x - x0 - CHUNK_SIZE : 0;
+      const dz = focus.z < z0 ? z0 - focus.z : focus.z > z0 + CHUNK_SIZE ? focus.z - z0 - CHUNK_SIZE : 0;
+      const visible = dx * dx + dz * dz <= vd2;
+      if (!visible) hidden++;
+      if (e.opaque) e.opaque.visible = visible;
+      if (e.transparent) e.transparent.visible = visible;
+      if (e.gem) e.gem.visible = visible;
+      if (e.water) e.water.visible = visible;
+    }
+    this.stats.hiddenChunks = hidden;
   }
 
   /** Remaille tous les chunks immédiatement (chargement, nouveau monde). */

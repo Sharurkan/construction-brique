@@ -101,10 +101,13 @@ export interface BlockDef {
 
 // ---------- Monde ----------
 export const CHUNK_SIZE = 16;
-/** Monde : 6 × 3 × 6 chunks = 96 × 48 × 96 blocs. */
-export const WORLD_SIZE_X = 96;
+/**
+ * Monde : 12 × 3 × 12 chunks = 192 × 48 × 192 blocs (96 × 48 × 96 avant décembre 2026 : une
+ * ancienne sauvegarde plus petite est placée au centre du nouveau monde, voir engine/resize.ts).
+ */
+export const WORLD_SIZE_X = 192;
 export const WORLD_SIZE_Y = 48;
-export const WORLD_SIZE_Z = 96;
+export const WORLD_SIZE_Z = 192;
 
 export type Vec3i = [number, number, number];
 

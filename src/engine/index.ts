@@ -1,11 +1,15 @@
 // API publique du moteur (Agent C).
 export { BLOCKS, PALETTE, ALL_TILE_KEYS, isCutout, isGem, isLava, isValidBlockId, isWater } from './blocks';
 export { World, type FurnitureRef } from './world';
+export { loadSavedInto, shiftSaved } from './resize';
 export * from './furniture';
 export { raycastVoxels, createRaycastHit, type Vec3Like } from './raycast';
 export {
   generateWorld,
   findSpawn,
+  pondLayout,
+  CORE_SIZE,
+  type Pond,
   lakeLayout,
   mulberry32,
   valueNoise2,

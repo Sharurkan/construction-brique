@@ -110,10 +110,68 @@ function inCliff(l: LakeLayout, x: number, z: number): boolean {
 }
 
 /**
+ * Taille du « cœur » historique (le monde faisait 96 × 96). Le bruit du terrain est ancré sur le
+ * centre : le cœur d'un grand monde est identique à un monde 96 × 96 de même graine (à part les
+ * arbres), ce qui permet d'y replacer une ancienne sauvegarde sans couture (voir resize.ts).
+ * Collines plus hautes et étangs ne sont ajoutés qu'AU-DELÀ de ce cœur.
+ */
+export const CORE_SIZE = 96;
+/** Hauteur ajoutée au plus par les collines de l'extérieur. */
+const HILL_EXTRA = 8;
+/** Distance (blocs, au-delà de la rive) sur laquelle un étang abaisse le terrain. */
+const POND_REACH = 12;
+
+/** Étang de l'extérieur : ellipse d'eau, plage et pente douce (sans falaise). */
+export interface Pond {
+  x: number;
+  z: number;
+  rx: number;
+  rz: number;
+}
+
+/** « Anneau » : distance de Tchebychev au centre moins le demi-cœur (≤ 0 dans le cœur). */
+function ringDist(sizeX: number, sizeZ: number, x: number, z: number): number {
+  return Math.max(Math.abs(x + 0.5 - sizeX / 2), Math.abs(z + 0.5 - sizeZ / 2)) - CORE_SIZE / 2;
+}
+
+/**
+ * Étangs (déterministes par seed, tirage séparé : un monde 96 × 96 n'en a aucun et reste
+ * inchangé). Chacun est entièrement hors du cœur, assez loin pour que sa pente n'y touche pas.
+ */
+export function pondLayout(sizeX: number, sizeZ: number, seed: number): Pond[] {
+  const ponds: Pond[] = [];
+  const outer = Math.min(sizeX, sizeZ) / 2 - CORE_SIZE / 2; // largeur de l'anneau
+  if (outer < 24) return ponds;
+  const rand = mulberry32(seed ^ 0xb0d5);
+  const target = Math.round((sizeX * sizeZ - CORE_SIZE * CORE_SIZE) / 5000);
+  for (let attempt = 0; attempt < target * 30 && ponds.length < target; attempt++) {
+    const rz = 3 + Math.floor(rand() * 3);
+    const rx = rz + Math.floor(rand() * 3);
+    const r = Math.max(rx, rz);
+    const x = Math.floor(rand() * sizeX);
+    const z = Math.floor(rand() * sizeZ);
+    const ring = ringDist(sizeX, sizeZ, x, z);
+    if (ring < r + POND_REACH + 2 || x < r + 3 || z < r + 3 || x > sizeX - r - 4 || z > sizeZ - r - 4) continue;
+    if (ponds.some((p) => Math.hypot(p.x - x, p.z - z) < Math.max(p.rx, p.rz) + r + 10)) continue;
+    ponds.push({ x, z, rx, rz });
+  }
+  return ponds;
+}
+
+function pondDist(p: Pond, x: number, z: number): number {
+  return Math.hypot((x - p.x) / p.rx, (z - p.z) / p.rz);
+}
+
+/** Zone (bornes incluses) où aucun arbre n'est planté : cœur réservé à une ancienne sauvegarde. */
+export interface GenerateOptions {
+  noTrees?: { x0: number; z0: number; x1: number; z1: number };
+}
+
+/**
  * Génère le monde (déterministe par seed). Écrit directement dans les données
  * puis marque tous les chunks à remailler ; aucune notification onChange.
  */
-export function generateWorld(world: World, seed: number): void {
+export function generateWorld(world: World, seed: number, opts: GenerateOptions = {}): void {
   seed = seed | 0;
   const { sizeX, sizeY, sizeZ } = world;
   const data = world.data;
@@ -131,14 +189,44 @@ export function generateWorld(world: World, seed: number): void {
   const ux = segX / segLen;
   const uz = segZ / segLen;
 
+  const ponds = pondLayout(sizeX, sizeZ, seed);
+  // Bruit ancré sur le centre (voir CORE_SIZE) : identique à l'ancien monde 96 × 96.
+  const ox = (sizeX - CORE_SIZE) / 2;
+  const oz = (sizeZ - CORE_SIZE) / 2;
+  /** Étang le plus proche (distance normalisée), pour le sable, l'eau et les arbres. */
+  const nearestPond = (x: number, z: number): { p: Pond; e: number } | null => {
+    let best: { p: Pond; e: number } | null = null;
+    for (const p of ponds) {
+      const e = pondDist(p, x, z);
+      if (!best || e < best.e) best = { p, e };
+    }
+    return best;
+  };
+
   const heights = new Int16Array(sizeX * sizeZ);
   const mid = (TERRAIN_MIN + TERRAIN_MAX) / 2;
   const amp = (TERRAIN_MAX - TERRAIN_MIN) / 2;
   for (let z = 0; z < sizeZ; z++) {
     for (let x = 0; x < sizeX; x++) {
       // Deux octaves de bruit de valeur : grandes collines douces + petites bosses.
-      const n = valueNoise2(x / 28, z / 28, seed) * 0.7 + valueNoise2(x / 11, z / 11, seed + 101) * 0.3;
+      const nx = x - ox;
+      const nz = z - oz;
+      const n = valueNoise2(nx / 28, nz / 28, seed) * 0.7 + valueNoise2(nx / 11, nz / 11, seed + 101) * 0.3;
       let h = mid + (n * 2 - 1) * amp * 1.25;
+      // Extérieur du cœur : collines plus hautes, qui montent doucement à partir du bord du cœur.
+      const ring = ringDist(sizeX, sizeZ, x, z);
+      const hillF = ring > 4 ? smooth(Math.min(1, (ring - 4) / 24)) : 0;
+      if (hillF > 0) h += hillF * Math.max(0, valueNoise2(nx / 36, nz / 36, seed + 202) - 0.4) * 2.2 * HILL_EXTRA;
+      // Étangs : cuvette, plage au ras de l'eau, puis le terrain remonte en POND_REACH blocs.
+      const np = nearestPond(x, z);
+      if (np) {
+        const d = (np.e - 1) * Math.min(np.p.rx, np.p.rz);
+        if (d < 0) h = WATER_LEVEL - 1 - Math.round(2 * smooth(Math.min(1, -d / 3)));
+        else if (d < POND_REACH) {
+          const w = smooth(1 - d / POND_REACH);
+          h += (Math.min(h, WATER_LEVEL + Math.max(0, d - 1.5) * 0.6) - h) * w;
+        }
+      }
       // Centre un peu aplati : apparition et premières constructions plus faciles.
       const dc = Math.hypot(x - cx, z - cz);
       const flat = Math.max(0, 1 - dc / 14);
@@ -155,7 +243,7 @@ export function generateWorld(world: World, seed: number): void {
       const e = lakeDist(lake, x, z);
       if (e < 1) h = WATER_LEVEL - 1 - Math.round(2 * smooth(1 - e));
       else h = Math.min(h, WATER_LEVEL + Math.max(0, (e - 1) * lake.rz - 1.5) * 0.6);
-      let hi = Math.max(WATER_LEVEL - 3, Math.min(TERRAIN_MAX, Math.round(h)));
+      let hi = Math.max(WATER_LEVEL - 3, Math.min(TERRAIN_MAX + Math.round(HILL_EXTRA * hillF), Math.round(h)));
       if (inCliff(lake, x, z)) hi = lake.cliff.top;
       heights[x + sizeX * z] = Math.min(hi, sizeY - 10);
     }
@@ -168,7 +256,9 @@ export function generateWorld(world: World, seed: number): void {
       const col = x + sizeX * z;
       const e = lakeDist(lake, x, z);
       // Sable : zones basses, et plage autour du lac.
-      const sandy = h <= SAND_LEVEL || (e < 1 + 3 / lake.rz && h <= WATER_LEVEL + 2);
+      const np = nearestPond(x, z);
+      const pe = np ? np.e : Infinity;
+      const sandy = h <= SAND_LEVEL || (e < 1 + 3 / lake.rz && h <= WATER_LEVEL + 2) || (np !== null && pe < 1 + 3 / Math.min(np.p.rx, np.p.rz) && h <= WATER_LEVEL + 2);
       data[col] = BlockId.Bedrock; // y = 0
       for (let y = 1; y <= h; y++) {
         let id: BlockId;
@@ -178,7 +268,7 @@ export function generateWorld(world: World, seed: number): void {
         data[col + layer * y] = id;
       }
       // Eau du lac (immobile : aucun écoulement simulé).
-      if (e < 1) for (let y = h + 1; y <= WATER_LEVEL; y++) data[col + layer * y] = BlockId.Water;
+      if (e < 1 || pe < 1) for (let y = h + 1; y <= WATER_LEVEL; y++) data[col + layer * y] = BlockId.Water;
     }
   }
 
@@ -198,6 +288,10 @@ export function generateWorld(world: World, seed: number): void {
     const x = margin + Math.floor(rand() * (sizeX - 2 * margin));
     const z = margin + Math.floor(rand() * (sizeZ - 2 * margin));
     if (Math.hypot(x - sizeX / 2, z - sizeZ / 2) < SPAWN_CLEAR_RADIUS) continue;
+    const nt = opts.noTrees;
+    if (nt && x >= nt.x0 - 3 && x <= nt.x1 + 3 && z >= nt.z0 - 3 && z <= nt.z1 + 3) continue;
+    const tp = nearestPond(x, z);
+    if (tp && tp.e < 1 + 4 / Math.min(tp.p.rx, tp.p.rz)) continue;
     // Ni dans le lac / sur la plage, ni sur la falaise (la cascade reste dégagée).
     if (lakeDist(lake, x, z) < 1 + 4 / lake.rz) continue;
     const c = lake.cliff;

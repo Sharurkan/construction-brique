@@ -125,7 +125,7 @@ describe('World', () => {
   it('a la taille du contrat', () => {
     const w = new World();
     expect([w.sizeX, w.sizeY, w.sizeZ]).toEqual([WORLD_SIZE_X, WORLD_SIZE_Y, WORLD_SIZE_Z]);
-    expect(w.data.length).toBe(96 * 48 * 96);
+    expect(w.data.length).toBe(WORLD_SIZE_X * WORLD_SIZE_Y * WORLD_SIZE_Z);
   });
 
   it('get / set et index plat', () => {
@@ -133,7 +133,7 @@ describe('World', () => {
     expect(w.getBlock(3, 4, 5)).toBe(BlockId.Air);
     expect(w.setBlock(3, 4, 5, BlockId.Brick)).toBe(true);
     expect(w.getBlock(3, 4, 5)).toBe(BlockId.Brick);
-    expect(w.data[3 + 96 * (5 + 96 * 4)]).toBe(BlockId.Brick);
+    expect(w.data[3 + WORLD_SIZE_X * (5 + WORLD_SIZE_Z * 4)]).toBe(BlockId.Brick);
     expect(w.setBlock(3, 4, 5, BlockId.Brick)).toBe(false); // aucun changement
     expect(w.setBlock(3, 4, 5, BlockId.Air)).toBe(true);
     expect(w.getBlock(3, 4, 5)).toBe(BlockId.Air);
@@ -142,11 +142,11 @@ describe('World', () => {
   it('gère les limites', () => {
     const w = new World();
     expect(w.getBlock(-1, 5, 5)).toBe(BlockId.Air);
-    expect(w.getBlock(96, 5, 5)).toBe(BlockId.Air);
-    expect(w.getBlock(5, 48, 5)).toBe(BlockId.Air);
+    expect(w.getBlock(WORLD_SIZE_X, 5, 5)).toBe(BlockId.Air);
+    expect(w.getBlock(5, WORLD_SIZE_Y, 5)).toBe(BlockId.Air);
     expect(w.getBlock(5, -1, 5)).toBe(BlockId.Bedrock);
     expect(w.isSolid(-1, 5, 5)).toBe(true);
-    expect(w.isSolid(5, 5, 96)).toBe(true);
+    expect(w.isSolid(5, 5, WORLD_SIZE_Z)).toBe(true);
     expect(w.isSolid(5, 60, 5)).toBe(false);
     expect(w.isSolid(5, -3, 5)).toBe(true);
     expect(w.isSolid(5, 5, 5)).toBe(false);
@@ -212,7 +212,7 @@ describe('World', () => {
     w2.load(bytes);
     expect(w2.getBlock(4, 5, 6)).toBe(BlockId.Diamond);
     expect(w2.getBlock(0, 0, 0)).toBe(BlockId.Brick);
-    expect(w2.takeDirtyChunks().length).toBe(6 * 3 * 6);
+    expect(w2.takeDirtyChunks().length).toBe(w2.chunksX * w2.chunksY * w2.chunksZ);
     expect(() => w2.load(new Uint8Array(10))).toThrow();
   });
 
