@@ -271,6 +271,7 @@ html, body {
 }
 .cb-reticle::before { width: 30px; height: 4px; }
 .cb-reticle::after { width: 4px; height: 30px; }
+.cb-reticle[hidden] { display: none; }
 
 /* ---------- Haut ---------- */
 .cb-top-right, .cb-top-left {

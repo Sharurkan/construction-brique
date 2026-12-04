@@ -127,6 +127,7 @@ export class Hud {
   private selectedId: BlockId;
   private readonly slots = new Map<BlockId, HTMLButtonElement>();
   private readonly placeSwatch: HTMLSpanElement;
+  private readonly reticle: HTMLDivElement;
   private readonly descendBtn: HTMLButtonElement;
   private readonly strikeBtn: HTMLButtonElement;
   private readonly flyBtn: HTMLButtonElement | null = null;
@@ -179,6 +180,7 @@ export class Hud {
     reticle.className = 'cb-reticle';
     reticle.setAttribute('aria-hidden', 'true');
     el.appendChild(reticle);
+    this.reticle = reticle;
 
     // ----- Grappe d'actions (pouce droit) -----
     const cluster = document.createElement('div');
@@ -198,7 +200,7 @@ export class Hud {
     cluster.append(this.descendBtn, breakBtn, placeBtn, jumpBtn, this.strikeBtn);
     el.appendChild(cluster);
 
-    this.bindRepeat(breakBtn, () => this.actions.breakBlock());
+    this.bindRepeat(breakBtn, (repeat) => this.actions.breakBlock(repeat));
     this.bindRepeat(placeBtn, (repeat) => this.actions.placeBlock(repeat));
     this.bindHold(jumpBtn, (down) => this.opts.onJumpChange?.(down));
     this.bindHold(this.descendBtn, (down) => this.opts.onDescendChange?.(down));
@@ -468,6 +470,11 @@ export class Hud {
     // Relâche DESCENDRE seulement à la sortie du vol (pas à chaque appel).
     if (was && !on) this.opts.onDescendChange?.(false);
     this.flyBtn?.setAttribute('aria-pressed', String(on));
+  }
+
+  /** Affiche / masque la croix de visée (masquée en vue 3e personne, assis ou couché). */
+  setReticleVisible(on: boolean): void {
+    this.reticle.hidden = !on;
   }
 
   /** Affiche / masque le bouton FRAPPER (mode monstres seulement). Masqué = relâché. */
