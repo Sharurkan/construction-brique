@@ -20,7 +20,7 @@
 import { BlockId } from '../../core/types';
 import { rotateXZ, type Rot } from '../../engine/furniture';
 
-/** Limites d'un plan (le monde fait 96 × 48 × 96). */
+/** Limites d'un plan (le monde fait 192 × 48 × 192). */
 export const MAX_SX = 24;
 export const MAX_SY = 20;
 export const MAX_SZ = 24;

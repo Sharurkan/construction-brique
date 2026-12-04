@@ -17,6 +17,8 @@ import {
   furnitureDef,
   furnitureSolid,
   generateWorld,
+  loadSavedInto,
+  shiftSaved,
   isOpenable,
   leftNeighbor,
   rightNeighbor,
@@ -76,7 +78,10 @@ const REACH = 6;
  * (PixelRatioAdjuster, plancher 0.75) ; `?pr=1` dans l'URL force une valeur fixe.
  */
 const DEFAULT_MAX_PIXEL_RATIO = 1.25;
-/** Brouillard et distance de vue : monde 96 × 96, du centre au coin ≈ 68 blocs. */
+/**
+ * Brouillard et distance de vue (monde 192 × 192) : au-delà de FOG_FAR, rien n'est visible, les
+ * chunks n'y sont plus dessinés (WorldRenderer.viewDistance).
+ */
 const FOG_NEAR = 32;
 const FOG_FAR = 90;
 const CAMERA_FAR = 120;
@@ -200,18 +205,22 @@ export async function startGame(app: HTMLElement): Promise<void> {
   const world = new World();
   let seed = randomSeed();
   let restored: SavedWorld | null = null;
-  if (saved && saved.sizeX === world.sizeX && saved.sizeY === world.sizeY && saved.sizeZ === world.sizeZ) {
-    try {
-      world.load(saved.blocks, saved.states);
+  /** Ancienne sauvegarde plus petite placée au centre : à réécrire à la nouvelle taille. */
+  let migrated = false;
+  if (saved) {
+    // Une sauvegarde d'un monde plus petit (96 × 96) est replacée au centre du grand monde.
+    const shift = loadSavedInto(world, saved);
+    if (shift) {
       seed = saved.seed;
-      restored = saved;
-    } catch {
-      restored = null;
+      restored = shiftSaved(saved, shift);
+      migrated = shift.dx !== 0 || shift.dz !== 0;
     }
   }
   if (!restored) generateWorld(world, seed);
 
   const worldRenderer = new WorldRenderer(world, scene, atlas);
+  // Rien n'est visible au-delà du brouillard : ces chunks ne sont pas dessinés.
+  worldRenderer.viewDistance = FOG_FAR;
   // Meubles et portes : 3 InstancedMesh pour tous (relit le monde à chaque chargement).
   const furniture = new FurnitureRenderer(world, scene, atlas);
   // Vignettes 3D des boutons de mode (fleur, Gloup) : rendues une fois, tout est libéré aussitôt.
@@ -276,8 +285,8 @@ export async function startGame(app: HTMLElement): Promise<void> {
   world.onChange(() => autosave.markDirty());
   // Ouvrir / fermer change le tableau d'états : écriture complète (pas « joueur seul »).
   world.onStateChange(() => autosave.markDirty());
-  // Monde tout juste généré : jamais écrit, il faut une écriture complète.
-  if (!restored) autosave.markDirty();
+  // Monde tout juste généré (ou agrandi) : jamais écrit à cette taille, écriture complète.
+  if (!restored || migrated) autosave.markDirty();
 
   // ---------- Sons ----------
   // Le HUD signale chaque appui (clic) ; si l'appui déclenche aussi un vrai son
@@ -569,13 +578,10 @@ export async function startGame(app: HTMLElement): Promise<void> {
 
   // ---------- HUD, crédits ----------
   /** Remplace le monde en cours par une sauvegarde (blocs, graine, joueur, bloc choisi). */
-  const applySaved = (s: SavedWorld): boolean => {
-    if (s.sizeX !== world.sizeX || s.sizeY !== world.sizeY || s.sizeZ !== world.sizeZ) return false;
-    try {
-      world.load(s.blocks, s.states);
-    } catch {
-      return false;
-    }
+  const applySaved = (saved: SavedWorld): boolean => {
+    const shift = loadSavedInto(world, saved);
+    if (!shift) return false;
+    const s = shiftSaved(saved, shift);
     seed = s.seed;
     placer.reset();
     player.setSpawn(findSpawn(world));
@@ -584,6 +590,11 @@ export async function startGame(app: HTMLElement): Promise<void> {
     monsters?.reset();
     player.state.yaw = s.player.yaw;
     player.state.pitch = s.player.pitch;
+    // Comme « nouveau monde » : on arrive dans le monde restauré à pied.
+    if (player.flying) {
+      player.toggleFly();
+      setFlyingUi();
+    }
     if (inPalette(s.selected)) {
       selected = s.selected as BlockId;
       hud?.select(selected, false);
@@ -600,7 +611,13 @@ export async function startGame(app: HTMLElement): Promise<void> {
     try {
       await autosave.flush(); // aucune écriture du monde actuel ne doit passer APRÈS l'échange
       const back = await store.swapWithPrevious(currentState());
-      if (!back || !applySaved(back)) return;
+      if (!back) return;
+      if (!applySaved(back)) {
+        // Monde précédent inutilisable : on remet les deux emplacements comme avant (sinon le
+        // monde en cours, rangé dans « précédent », serait remplacé au prochain chargement).
+        await store.swapWithPrevious(back).catch(() => null);
+        return;
+      }
       // Réécrit le monde restauré : écrase une éventuelle écriture lancée pendant l'échange.
       autosave.markDirty();
       void autosave.flush();
@@ -867,6 +884,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
       p,
     );
     boostRemesh = false;
+    worldRenderer.cull(camera.position);
     // Étincelles des blocs précieux : horloge du matériau gemme.
     worldRenderer.setTime(now / 1000);
 

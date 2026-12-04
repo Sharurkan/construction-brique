@@ -174,3 +174,26 @@ describe('WorldRenderer : meshes eau', () => {
     r.dispose();
   });
 });
+
+describe('WorldRenderer.cull', () => {
+  it('cache les chunks au-delà de la distance de vue, les remontre quand on s’approche', () => {
+    const world = new World(96, 16, 96);
+    for (let z = 0; z < 96; z++) for (let x = 0; x < 96; x++) world.setBlockRaw(x, 0, z, BlockId.Stone);
+    world.markAllDirty();
+    const r = new WorldRenderer(world, new THREE.Scene(), fakeAtlas());
+    r.rebuildAll();
+    const byName = (n: string) => r.group.children.find((m) => m.name === n)!;
+    r.viewDistance = 20;
+    r.cull({ x: 8, z: 8 });
+    expect(byName('chunk 0,0,0').visible).toBe(true);
+    expect(byName('chunk 1,0,1').visible).toBe(true); // coin à ~11 blocs
+    expect(byName('chunk 5,0,5').visible).toBe(false);
+    expect(r.stats.hiddenChunks).toBeGreaterThan(0);
+    r.cull({ x: 88, z: 88 });
+    expect(byName('chunk 0,0,0').visible).toBe(false);
+    expect(byName('chunk 5,0,5').visible).toBe(true);
+    r.viewDistance = Infinity;
+    r.cull({ x: 8, z: 8 });
+    expect(r.stats.hiddenChunks).toBe(0);
+  });
+});
