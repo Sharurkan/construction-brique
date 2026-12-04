@@ -23,7 +23,7 @@ Dépôt : `Sharurkan/construction-brique` → https://sharurkan.github.io/constr
 | `demos/*.html` | Pages de démo par module | Agents C, D |
 
 ## Choix techniques
-- Monde 96 × 48 × 96, chunks 16³, socle bedrock à y = 0, terrain légèrement vallonné (bruit maison, seedé).
+- Monde 192 × 48 × 192 (96 × 48 × 96 au départ ; anciennes sauvegardes replacées au centre), chunks 16³, socle bedrock à y = 0, terrain légèrement vallonné (bruit maison, seedé).
 - Greedy meshing par chunk, 2 passes (opaque / transparent), atlas unique en NearestFilter.
 - Raycast DDA (Amanatides & Woo), portée ~6 blocs.
 - Joueur : AABB 0.6 × 1.7, gravité douce, saut, pas de dégâts de chute. Ne peut pas sortir du monde.
