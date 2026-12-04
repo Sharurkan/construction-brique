@@ -11,6 +11,7 @@ import { rotateCell, rotatedSize, type Blueprint } from './format';
 
 const OK_COLOR = new THREE.Color(0x7dff8a);
 const BAD_COLOR = new THREE.Color(0xff5a4a);
+const WHITE = new THREE.Color(0xffffff);
 
 export class Ghost {
   readonly group = new THREE.Group();
@@ -76,7 +77,7 @@ export class Ghost {
   /** Position du coin de la boîte (case monde) et validité. */
   place(ox: number, oy: number, oz: number, ok: boolean): void {
     this.group.position.set(ox, oy, oz);
-    this.material.color.copy(ok ? OK_COLOR : BAD_COLOR).lerp(new THREE.Color(0xffffff), ok ? 0.75 : 0.25);
+    this.material.color.copy(ok ? OK_COLOR : BAD_COLOR).lerp(WHITE, ok ? 0.75 : 0.25);
     this.lineMaterial.color.copy(ok ? OK_COLOR : BAD_COLOR);
   }
 
@@ -86,6 +87,16 @@ export class Ghost {
 
   get visible(): boolean {
     return this.group.visible;
+  }
+
+  /** Retire le fantôme de la scène et libère tout. */
+  dispose(): void {
+    this.clear();
+    this.key = '';
+    this.group.removeFromParent();
+    this.material.dispose();
+    this.lineMaterial.dispose();
+    this.cube.dispose();
   }
 
   private clear(): void {
