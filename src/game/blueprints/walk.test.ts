@@ -19,20 +19,33 @@ function setup(id: string): { w: World; ox: number; oy: number; oz: number } {
   return { w, ox: p.ox, oy: p.oy, oz: p.oz };
 }
 
-/** Marche de point en point (coordonnées locales) ; renvoie la hauteur locale des pieds à l'arrivée. */
-function walk(id: string, path: Array<[number, number]>): number {
+/**
+ * Marche de point en point (coordonnées locales) ; renvoie la hauteur locale des pieds à l'arrivée.
+ * Un point [x, z, s] : on avance vers lui pendant s secondes, même bloqué (grimper une échelle).
+ */
+function walk(id: string, path: Array<[number, number] | [number, number, number]>): number {
   const { w, ox, oy, oz } = setup(id);
   const [sx, sz] = path[0];
   const player = new Player({ x: ox + sx, y: oy + 1, z: oz + sz });
   const input = { move: { x: 0, z: 0 }, look: { yaw: 0, pitch: 0 }, jump: false };
   const dt = 1 / 60;
-  for (const [tx, tz] of path.slice(1)) {
+  for (const [tx, tz, hold] of path.slice(1)) {
     let t = 0;
     for (;;) {
       const pos = player.state.position;
       const dx = ox + tx - pos.x;
       const dz = oz + tz - pos.z;
-      if (Math.hypot(dx, dz) < 0.25) break;
+      if (hold !== undefined ? t >= hold : Math.hypot(dx, dz) < 0.25) {
+        if (hold !== undefined) t = 0;
+        break;
+      }
+      if (hold !== undefined) {
+        t += dt;
+        input.look.yaw = Math.atan2(-dx, -dz) - player.state.yaw;
+        input.move.z = 1;
+        player.update(dt, input, w);
+        continue;
+      }
       if ((t += dt) > 6) throw new Error(`${id} : bloqué avant (${tx}, ${tz}), pieds en ${pos.x.toFixed(2)} ${(pos.y - oy).toFixed(2)} ${pos.z.toFixed(2)}`);
       // Regard vers le point (yaw 0 = −Z), on avance.
       input.look.yaw = Math.atan2(-dx, -dz) - player.state.yaw;
@@ -73,9 +86,25 @@ describe('escaliers des plans, avec le vrai joueur', () => {
     expect(walk('phare', path)).toBe(14);
   });
 
-  it('cabane : marches autour du tronc jusque dans la cabane', () => {
-    const path: Array<[number, number]> = [[7.5, 14.5], [7.5, 9.5], [7.5, 8.5], [6.5, 8.5], [5.5, 8.5], [5.5, 7.5], [5.5, 6.5], [5.5, 5.5], [6.5, 5.5], [8.5, 4.5]];
+  it('cabane : échelle contre le tronc jusque dans la cabane', () => {
+    const path: Array<[number, number] | [number, number, number]> = [[7.5, 14.5], [6.5, 9.5], [6.5, 8.6], [6.5, 7.5, 3.5], [8.5, 9]];
     expect(walk('cabane', path)).toBe(8);
+  });
+
+  it('tour de guet : échelle intérieure jusqu’à la vigie', () => {
+    const path: Array<[number, number] | [number, number, number]> = [[3.5, 8.5], [3.5, 3.5], [3.5, 2.6], [3.5, 1.5, 5], [3.5, 4.5]];
+    expect(walk('guet', path)).toBe(11);
+  });
+
+  it('pont : on monte la rampe et on traverse la rivière', () => {
+    const path: Array<[number, number]> = [[3.5, 19.5], [3.5, 9.5]];
+    expect(walk('pont', path)).toBe(4);
+    expect(walk('pont', [[3.5, 19.5], [3.5, 1.5]])).toBe(1);
+  });
+
+  it('bateau : du ponton à la cabine puis sur le pont', () => {
+    const path: Array<[number, number]> = [[4.5, 18.5], [4.5, 13.5], [4.5, 10.5], [4.5, 7.5], [3.5, 3.5]];
+    expect(walk('bateau', path)).toBe(1);
   });
 
   it('château : de la porte au chemin de ronde', () => {

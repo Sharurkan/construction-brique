@@ -346,19 +346,81 @@ function treehouse(): Blueprint {
   });
   // Tronc 2 × 2 qui traverse la cabane.
   b.fill(6, 1, 6, 7, 15, 7, B.Log);
-  // Marches flottantes autour du tronc ; on arrive dans la cabane par une trappe ouverte.
-  const ring: Array<[number, number]> = [[7, 8], [6, 8], [5, 8], [5, 7], [5, 6], [5, 5]];
-  ring.forEach(([x, z], i) => {
-    b.step(x, i + 1, z, B.Planks);
-    if (i >= 3) b.set(x, 7, z, B.Air);
-  });
-  b.stairwell(7, ring.slice(3), [[6, 5]]);
+  // Échelle contre le tronc, du sol jusqu'à travers le plancher : on arrive DANS la cabane.
+  b.ladder(6, 1, 7, 8, 0);
   b.room('Cabane', box(4, 8, 4, 9, 10, 5), box(4, 8, 8, 9, 10, 9), box(4, 8, 6, 5, 10, 7), box(8, 8, 6, 9, 10, 7));
   return b.setEntrance(7, N).setFloors(2).setCuts(11).build('cabane', 'Cabane dans l’arbre', '🌳');
 }
 
+// ---------- Tour de guet (échelle intérieure jusqu'à la vigie) ----------
+function watchtower(): Blueprint {
+  const b = new Builder(7, 17, 9);
+  b.fill(1, 0, 1, 5, 0, 5, B.Cobblestone).fill(3, 0, 6, 3, 0, 8, B.Cobblestone);
+  b.walls(1, 1, 5, 5, 1, 9, B.Cobblestone, B.Log);
+  b.set(1, 5, 3, B.Glass).set(5, 5, 3, B.Glass).set(1, 8, 3, B.Glass).set(5, 8, 3, B.Glass);
+  b.door(3, 1, 5, 0);
+  // Vigie : plancher en débord, parapet, poteaux d'angle et toit rouge en pointe.
+  b.fill(0, 10, 0, 6, 10, 6, B.Planks);
+  b.walls(0, 0, 6, 6, 11, 11, B.Planks, B.Log);
+  for (const [x, z] of [[0, 0], [6, 0], [0, 6], [6, 6]]) b.fill(x, 11, z, x, 13, z, B.Log);
+  b.fill(0, 14, 0, 6, 14, 6, B.WoolRed).fill(1, 15, 1, 5, 15, 5, B.WoolRed).fill(2, 16, 2, 4, 16, 4, B.WoolRed);
+  // Échelle contre le mur du fond, du sol à travers le plancher de la vigie.
+  b.ladder(3, 1, 10, 2, 0);
+  b.room('Bas de la tour', box(2, 1, 2, 4, 3, 4));
+  b.room('Vigie', box(1, 11, 1, 5, 13, 5));
+  return b.setEntrance(3, 8).setFloors(2).setCuts(6, 12).build('guet', 'Tour de guet', '🗼');
+}
+
+// ---------- Pont (sur une petite rivière) ----------
+function bridge(): Blueprint {
+  const b = new Builder(7, 8, 20);
+  b.fill(0, 0, 0, 6, 0, 19, B.Grass);
+  // Rivière (un bloc d'eau) et ses berges de sable.
+  b.fill(0, 0, 7, 6, 0, 12, B.Water).fill(0, 0, 6, 6, 0, 6, B.Sand).fill(0, 0, 13, 6, 0, 13, B.Sand);
+  // Piles de pierre sur les berges, tablier en planches à 3 blocs au-dessus de l'eau.
+  b.fill(1, 1, 6, 5, 2, 6, B.Cobblestone).fill(1, 1, 13, 5, 2, 13, B.Cobblestone);
+  b.fill(1, 3, 6, 5, 3, 13, B.Planks);
+  // Rampes en marches d'un bloc des deux côtés.
+  for (let x = 2; x <= 4; x++) {
+    b.step(x, 1, 4, B.Planks).step(x, 1, 5, B.Planks).step(x, 2, 5, B.Planks);
+    b.step(x, 1, 15, B.Planks).step(x, 1, 14, B.Planks).step(x, 2, 14, B.Planks);
+  }
+  // Garde-corps et lanternes dorées aux quatre coins.
+  for (let z = 7; z <= 12; z++) b.fence(1, 4, z).fence(5, 4, z);
+  for (const [x, z] of [[1, 6], [5, 6], [1, 13], [5, 13]]) b.fill(x, 4, z, x, 5, z, B.Log).set(x, 6, z, B.Gold);
+  b.room('Pont', box(2, 4, 6, 4, 6, 13));
+  return b.setEntrance(3, 19).setOutdoor().setCuts(5).build('pont', 'Pont', '🌉');
+}
+
+// ---------- Bateau (dans son bassin, avec un ponton) ----------
+function boat(): Blueprint {
+  const b = new Builder(9, 12, 19);
+  b.fill(0, 0, 0, 8, 0, 18, B.Water);
+  // Coque : fond et bordages (bande bleue), proue pointue.
+  b.fill(1, 0, 2, 7, 0, 13, B.Planks);
+  b.walls(1, 2, 7, 13, 1, 1, B.Planks).walls(1, 2, 7, 13, 2, 2, B.WoolBlue);
+  b.fill(3, 0, 1, 5, 2, 1, B.Planks).fill(4, 0, 0, 4, 3, 0, B.Log);
+  // Passerelle à l'arrière et ponton jusqu'au bord du bassin.
+  b.clear(4, 1, 13, 4, 2, 13);
+  b.fill(3, 0, 14, 5, 0, 18, B.Planks);
+  // Cabine à l'arrière (porte côté ponton, porte côté pont), toit rouge.
+  b.walls(1, 9, 7, 12, 1, 4, B.Planks, B.Log);
+  b.fill(1, 5, 9, 7, 5, 12, B.WoolRed);
+  b.fill(1, 2, 10, 1, 3, 11, B.Glass).fill(7, 2, 10, 7, 3, 11, B.Glass);
+  b.door(4, 1, 12, 0).door(4, 1, 9, 2);
+  // Mât et voile.
+  b.fill(2, 4, 5, 6, 8, 5, B.WoolWhite);
+  b.fill(4, 1, 5, 4, 10, 5, B.Log).set(5, 10, 5, B.WoolRed);
+  b.room('Pont du bateau', box(2, 1, 3, 6, 3, 4), box(2, 1, 6, 6, 3, 8), box(2, 1, 5, 3, 3, 5), box(5, 1, 5, 6, 3, 5));
+  b.room('Cabine', box(2, 1, 10, 6, 3, 11));
+  return b.setEntrance(4, 18).setCuts(3, 6).build('bateau', 'Bateau', '⛵');
+}
+
 /** Tous les plans, dans l'ordre de la palette. */
-export const BLUEPRINTS: Blueprint[] = [house(), chalet(), farm(), school(), hotel(), tower(), lighthouse(), castle(), igloo(), pyramid(), treehouse()];
+export const BLUEPRINTS: Blueprint[] = [
+  house(), chalet(), farm(), school(), hotel(), tower(), lighthouse(), castle(), igloo(), pyramid(), treehouse(),
+  watchtower(), bridge(), boat(),
+];
 
 export function blueprintById(id: string): Blueprint | undefined {
   return BLUEPRINTS.find((b) => b.id === id);

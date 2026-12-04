@@ -270,6 +270,19 @@ export class World implements VoxelWorld {
     return true;
   }
 
+  /**
+   * Change l'état d'une case de meuble d'UNE case (ex. étape de pousse d'une culture) : chunk
+   * marqué et écouteurs onChange appelés comme pour une pose. Renvoie false si rien ne change.
+   */
+  setCellState(x: number, y: number, z: number, state: number): boolean {
+    if (!this.inBounds(x, y, z)) return false;
+    const i = this.index(x, y, z);
+    const f = FURNITURE[this.data[i] as BlockId];
+    if (!f || partCount(f) !== 1 || this.states[i] === (state & 0x7f)) return false;
+    this.write(i, x, y, z, this.data[i] as BlockId, state & 0x7f);
+    return true;
+  }
+
   /** Appelé après chaque ouverture / fermeture (case maître). Renvoie le désabonnement. */
   onStateChange(cb: StateListener): () => void {
     this.stateListeners.add(cb);
@@ -313,6 +326,11 @@ export class World implements VoxelWorld {
     this.snapshotCache = null;
     this.clearStates();
     this.markAllDirty();
+  }
+
+  /** Vrai si le point (x, y, z) est dans une échelle (le joueur y grimpe). */
+  isClimbable(x: number, y: number, z: number): boolean {
+    return this.getBlock(x, y, z) === BlockId.Ladder;
   }
 
   /** Vrai si le bloc contenant le point (x, y, z) est de l'eau (nage du joueur, voile bleu). */

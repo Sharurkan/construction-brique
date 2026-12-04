@@ -78,6 +78,20 @@ export enum BlockId {
   Lava,
   /** Tabouret (id 53) : meuble d'une case, sans dossier, on s'y assoit (voir player/seat.ts). */
   Stool,
+  /** Échelle (id 54) : meuble d'une case, contre un mur ; on y grimpe (voir player/player.ts). */
+  Ladder,
+  /** Drapeaux (ids 55 à 58) : repères de couleur, affichés sur la carte. On les traverse. */
+  FlagRed,
+  FlagBlue,
+  FlagYellow,
+  FlagGreen,
+  /**
+   * Potager (ids 59 à 61) : cultures d'une case, traversables, qui poussent en 4 étapes
+   * (étape dans l'état du meuble, voir cropStage dans engine/furniture.ts).
+   */
+  Wheat,
+  Carrot,
+  Flowers,
 }
 
 /** Clé de tuile dans l'atlas (ex. 'grass_top'). L'atlas final viendra du pack choisi en Phase 2. */
@@ -125,6 +139,8 @@ export interface CollisionWorld {
   isSolid(x: number, y: number, z: number): boolean;
   /** Eau au point (x, y, z) : nage du joueur. Absent = pas d'eau. */
   isWater?(x: number, y: number, z: number): boolean;
+  /** Échelle au point (x, y, z) : on y grimpe. Absent = pas d'échelle. */
+  isClimbable?(x: number, y: number, z: number): boolean;
 }
 
 export interface VoxelWorld extends CollisionWorld {
@@ -200,6 +216,10 @@ export interface SavedWorld {
   player: PlayerState;
   selected: BlockId;
   savedAt: number;
+  /** « Maison » (dernier lit où l'on s'est couché), cible du bouton maison de la carte. Absent = point d'apparition. */
+  home?: { x: number; y: number; z: number };
+  /** Animaux de la ferme : [sorte, x, y, z, yaw, âge d'un petit ?] (voir game/animals/kinds.ts). Absent = aucun. */
+  animals?: Array<[number, number, number, number, number] | [number, number, number, number, number, number]>;
 }
 
 export interface SaveStore {

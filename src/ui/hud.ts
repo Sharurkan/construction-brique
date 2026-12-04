@@ -73,11 +73,19 @@ export const BLOCK_LABELS_FR: Readonly<Record<BlockId, string>> = {
   [BlockId.Fence]: 'Barrière',
   [BlockId.Lava]: 'Lave',
   [BlockId.Stool]: 'Tabouret',
+  [BlockId.Ladder]: 'Échelle',
+  [BlockId.FlagRed]: 'Drapeau rouge',
+  [BlockId.FlagBlue]: 'Drapeau bleu',
+  [BlockId.FlagYellow]: 'Drapeau jaune',
+  [BlockId.FlagGreen]: 'Drapeau vert',
+  [BlockId.Wheat]: 'Blé',
+  [BlockId.Carrot]: 'Carottes',
+  [BlockId.Flowers]: 'Fleurs',
 };
 
 /** Onglets de la palette : blocs, meubles, plans (icônes seules, aria-label pour l'accessibilité). */
-export type PaletteTab = 'blocks' | 'furniture' | 'plans';
-const TAB_LABELS: Record<PaletteTab, string> = { blocks: 'Blocs', furniture: 'Meubles', plans: 'Plans' };
+export type PaletteTab = 'blocks' | 'furniture' | 'animals' | 'plans';
+const TAB_LABELS: Record<PaletteTab, string> = { blocks: 'Blocs', furniture: 'Meubles', animals: 'Ferme', plans: 'Plans' };
 
 /**
  * Onglet « Plans » (bâtiments tout faits) : une case par plan, puis, pendant la pose, les boutons
@@ -125,6 +133,12 @@ export interface HudOptions {
    * gauche de la palette ; chaque onglet garde sa propre sélection.
    */
   furniturePalette?: BlockId[];
+  /**
+   * Animaux : onglet après les meubles. Numéros VIRTUELS (hors blocs, voir game/animals/kinds.ts),
+   * choisis comme un bloc ; `animalLabels` donne leurs noms (aria-label).
+   */
+  animalPalette?: number[];
+  animalLabels?: Record<number, string>;
   /** Plans : 3e onglet (maison). */
   plans?: HudPlansOptions;
   /** Horloge injectable (tests). */
@@ -194,14 +208,16 @@ export class Hud {
     this.longPress = new LongPress(opts.longPressMs ?? 2000, clock);
     this.selectedId = opts.initialSelected ?? palette[0] ?? BlockId.Grass;
     const furniture = opts.furniturePalette ?? [];
-    this.lists = { blocks: palette, furniture, plans: [] };
+    const animals = (opts.animalPalette ?? []) as BlockId[];
+    this.lists = { blocks: palette, furniture, animals, plans: [] };
     this.tabSelected = {
       blocks: palette.includes(this.selectedId) ? this.selectedId : (palette[0] ?? BlockId.Grass),
       furniture: furniture.includes(this.selectedId) ? this.selectedId : (furniture[0] ?? BlockId.Grass),
+      animals: animals.includes(this.selectedId) ? this.selectedId : (animals[0] ?? BlockId.Grass),
       plans: palette[0] ?? BlockId.Grass, // inutilisé (les plans ne sont pas des blocs)
     };
     const plans = opts.plans && opts.plans.labels.length ? opts.plans : null;
-    this.tab = furniture.includes(this.selectedId) ? 'furniture' : 'blocks';
+    this.tab = this.tabOf(this.selectedId);
 
     const el = document.createElement('div');
     el.className = 'cb-hud';
@@ -259,13 +275,14 @@ export class Hud {
     const bar = document.createElement('div');
     bar.className = 'cb-palette-bar';
     bar.setAttribute(NO_LOOK_ATTR, '');
-    if (furniture.length || plans) {
+    if (furniture.length || animals.length || plans) {
       const tabs = document.createElement('div');
       tabs.className = 'cb-tabs';
       tabs.setAttribute('role', 'tablist');
       tabs.setAttribute(NO_LOOK_ATTR, '');
       const tabList: PaletteTab[] = ['blocks'];
       if (furniture.length) tabList.push('furniture');
+      if (animals.length) tabList.push('animals');
       if (plans) tabList.push('plans');
       for (const t of tabList) {
         const b = document.createElement('button');
@@ -293,12 +310,12 @@ export class Hud {
     pal.setAttribute('aria-label', 'Choix du bloc');
     pal.setAttribute(NO_LOOK_ATTR, '');
     this.paletteEl = pal;
-    for (const id of [...palette, ...furniture]) {
+    for (const id of [...palette, ...furniture, ...animals]) {
       const slot = document.createElement('button');
       slot.type = 'button';
       slot.className = 'cb-slot';
       slot.setAttribute('role', 'radio');
-      slot.setAttribute('aria-label', BLOCK_LABELS_FR[id] ?? `Bloc ${id}`);
+      slot.setAttribute('aria-label', BLOCK_LABELS_FR[id] ?? opts.animalLabels?.[id] ?? `Bloc ${id}`);
       slot.setAttribute(NO_LOOK_ATTR, '');
       const sw = document.createElement('span');
       sw.className = 'cb-swatch';
@@ -468,7 +485,7 @@ export class Hud {
   /** Sélectionne un bloc de la palette et appelle `actions.selectBlock` (sauf `notify = false`). */
   select(id: BlockId, notify = true): void {
     if (!this.slots.has(id)) return;
-    const tab: PaletteTab = this.lists.furniture.includes(id) ? 'furniture' : 'blocks';
+    const tab = this.tabOf(id);
     this.selectedId = id;
     this.tabSelected[tab] = id;
     if (tab !== this.tab) {
@@ -479,6 +496,13 @@ export class Hud {
     }
     this.applySelection(true);
     if (notify) this.actions.selectBlock(id);
+  }
+
+  /** Onglet d'un bloc / meuble / animal de la palette. */
+  private tabOf(id: BlockId): PaletteTab {
+    if (this.lists.furniture.includes(id)) return 'furniture';
+    if (this.lists.animals.includes(id)) return 'animals';
+    return 'blocks';
   }
 
   /** Onglet affiché. */

@@ -39,6 +39,14 @@ export const SWIM_UP_SPEED = 3.2;
  * SWIM_UP_SPEED : on sort ainsi d'un trou profond rempli d'eau sans rien savoir faire d'autre.
  */
 export const WATER_EXIT_VELOCITY = JUMP_VELOCITY * 1.1;
+// ---------- Échelle ----------
+/** Vitesse pour monter / descendre une échelle (avancer ou SAUTER = monter, reculer = descendre). */
+export const CLIMB_SPEED = 3;
+/**
+ * Hauteur (sous les pieds) testée pour « sur l'échelle » : on grimpe jusqu'à avoir les pieds un
+ * peu AU-DESSUS du dernier barreau, assez pour avancer ensuite sur le palier.
+ */
+const CLIMB_PROBE = -0.05;
 /** Hauteurs (au-dessus des pieds) testées pour « dans l'eau » : pieds et taille. */
 const WATER_FEET = 0.1;
 const WATER_WAIST = 0.9;
@@ -79,6 +87,8 @@ export class Player {
   flying = false;
   /** Le corps (pieds ou taille) est dans l'eau : nage (mis à jour à chaque sous-pas). */
   inWater = false;
+  /** Sur une échelle (mis à jour à chaque pas de physique). */
+  climbing = false;
   /** Les yeux sont sous l'eau (voile bleu à l'écran). Mis à jour à chaque update(). */
   headInWater = false;
   /** Active l'auto-saut des marches d'un bloc. */
@@ -411,6 +421,11 @@ export class Player {
     if (n > 1) { mx /= n; mz /= n; }
     // Nage (jamais en vol : on vole au-dessus / à travers l'eau comme dans l'air).
     const wet = !this.flying && (this.inWater = this.waterAt(world));
+    const p0 = this.state.position;
+    const climbing =
+      !this.flying && !wet && !!world.isClimbable &&
+      (world.isClimbable(p0.x, p0.y + CLIMB_PROBE, p0.z) || world.isClimbable(p0.x, p0.y + 0.9, p0.z));
+    this.climbing = climbing;
     // avant = (-sin yaw, -cos yaw), droite = (cos yaw, -sin yaw)
     const speed = this.flying ? FLY_SPEED : wet ? WALK_SPEED * SWIM_SPEED_FACTOR : WALK_SPEED;
     this.velocity.x = (Math.cos(yaw) * mx - Math.sin(yaw) * mz) * speed;
@@ -418,6 +433,11 @@ export class Player {
 
     if (this.flying) {
       this.velocity.y = ((this.jumpNow ? 1 : 0) - (input.descend ? 1 : 0)) * FLY_SPEED;
+    } else if (climbing) {
+      // Échelle : jamais de chute. Avancer / SAUTER = monter, reculer = descendre, sinon on reste.
+      const up = this.jumpNow || mz > 0.3;
+      const down = !up && (input.descend || mz < -0.3);
+      this.velocity.y = up ? CLIMB_SPEED : down ? -CLIMB_SPEED : 0;
     } else if (wet) {
       let vy = this.velocity.y;
       if (this.jumpNow) vy += (SWIM_UP_SPEED - vy) * Math.min(1, h * 8); // nager vers le haut

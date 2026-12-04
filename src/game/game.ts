@@ -20,6 +20,9 @@ import {
   loadSavedInto,
   shiftSaved,
   isOpenable,
+  isCrop,
+  CROPS,
+  placesOnTop,
   leftNeighbor,
   rightNeighbor,
   rotFromYaw,
@@ -53,6 +56,11 @@ import { loadLook, saveLook } from './look/store';
 import { CREDITS_TEXT } from './credits';
 import { DebugOverlay } from './debug';
 import { PixelRatioAdjuster } from './pixelRatio';
+import { WorldMap } from './map/map';
+import { AnimalSystem } from './animals/system';
+import { ANIMALS, ANIMAL_IDS, ANIMAL_LABELS, animalKindOf, isAnimalId, validateAnimals } from './animals/kinds';
+import { renderAnimalIcons } from './animals/icons';
+import { CropGrower, isPlantable } from './farm/crops';
 import { createGameSky } from './sky/sky';
 import { UNDERWATER_COLOR, UnderwaterTint } from './underwater';
 import { loadMode, saveMode, type GameMode } from './mode';
@@ -240,6 +248,10 @@ export async function startGame(app: HTMLElement): Promise<void> {
   const spawn = findSpawn(world);
   const player = new Player(spawn);
   player.setSpawn(spawn);
+  /** Point d'apparition du monde courant (maison par défaut). */
+  let spawnPoint = spawn;
+  /** Maison : dernier lit où l'enfant s'est couché (null = point d'apparition). */
+  let home: { x: number; y: number; z: number } | null = restored?.home ? { ...restored.home } : null;
   player.setBounds({ minX: 0, maxX: world.sizeX, minZ: 0, maxZ: world.sizeZ });
   // Plafond de vol : un peu au-dessus du monde (au-delà, on ne voit plus que le ciel).
   player.setVerticalBounds({ maxY: world.sizeY + FLY_CEILING_MARGIN });
@@ -251,11 +263,30 @@ export async function startGame(app: HTMLElement): Promise<void> {
   // Remaillage sans gel : chunks autour du joueur tout de suite, le reste au fil des frames.
   worldRenderer.rebuildAround(player.state.position, REMESH_SYNC_RADIUS);
 
-  const inPalette = (id: number): boolean => PALETTE.includes(id as BlockId) || FURNITURE_PALETTE.includes(id as BlockId);
+  const inPalette = (id: number): boolean => PALETTE.includes(id as BlockId) || FURNITURE_PALETTE.includes(id as BlockId) || isAnimalId(id);
+  /** Couleur d'une case de palette (bloc, meuble ou animal). */
+  const paletteColor = (id: number): number => {
+    const k = animalKindOf(id);
+    return k ? ANIMALS[k].color : BLOCKS[id as BlockId].color;
+  };
+  // ---------- Animaux de la ferme (les deux modes) ----------
+  const animals = new AnimalSystem(world, player, scene, atlas);
+  animals.load(validateAnimals(restored?.animals));
+  // Potager : les cultures poussent toutes seules.
+  const crops = new CropGrower(world);
+  animals.onBirth = (baby) => {
+    hearts(baby.body.x, baby.body.y + 0.6, baby.body.z);
+    fx('place', { blockId: BlockId.WoolWhite, rate: ANIMALS[baby.kind].pitch * 1.5, volume: 0.8 });
+    autosave.markDirty();
+  };
   let selected: BlockId = restored && inPalette(restored.selected) ? (restored.selected as BlockId) : PALETTE[0];
 
   const highlight = new BlockHighlight(scene);
   const particles = new BreakParticles(scene);
+  /** Petits cœurs roses (animal nourri, naissance). */
+  const hearts = (x: number, y: number, z: number): void => {
+    particles.burst(Math.floor(x), Math.floor(y), Math.floor(z), 0xff6aa8);
+  };
 
   // ---------- Sauvegarde ----------
   const currentState = (): SavedWorld => ({
@@ -275,6 +306,8 @@ export async function startGame(app: HTMLElement): Promise<void> {
     },
     selected,
     savedAt: Date.now(),
+    ...(home ? { home: { ...home } } : {}),
+    ...(animals.count ? { animals: animals.serialize() } : {}),
   });
   function exitSpot(): { x: number; y: number; z: number } {
     const out = { x: 0, y: 0, z: 0 };
@@ -381,6 +414,11 @@ export async function startGame(app: HTMLElement): Promise<void> {
     if (kind === 'sit' && world.isSolid(pose.cx, pose.cy + 1, pose.cz)) return false;
     const wasFlying = player.flying;
     player.sit(pose);
+    if (pose.lying) {
+      // Se coucher dans un lit en fait la « maison » (bouton maison de la carte).
+      home = exitSpot();
+      autosave.markDirty();
+    }
     if (wasFlying) setFlyingUi();
     fx('place', { blockId: BlockId.WoolWhite, rate: pose.lying ? 0.7 : 0.85, volume: 0.6 });
     return true;
@@ -433,7 +471,10 @@ export async function startGame(app: HTMLElement): Promise<void> {
     world,
     scene,
     kid: player,
-    clearMonsters: (x0, y0, z0, x1, y1, z1) => monsters?.clearBox(x0, y0, z0, x1, y1, z1),
+    clearMonsters: (x0, y0, z0, x1, y1, z1) => {
+      animals.clearBox(x0, y0, z0, x1, y1, z1);
+      return monsters?.clearBox(x0, y0, z0, x1, y1, z1);
+    },
     sound: (kind) => {
       if (kind === 'place') {
         // Son doux : le « nouveau monde » adouci, et un toc de bois.
@@ -480,6 +521,15 @@ export async function startGame(app: HTMLElement): Promise<void> {
       if (placer.active) return; // pose d'un plan en cours : CASSER est masqué
       if (standFromAction(repeat)) return;
       const hit = target();
+      // Un animal visé (plus près que le bloc) : il repart en « pouf ».
+      const ai = animals.pick(lookRay.origin, lookRay.dir, hit ? hit.distance : REACH);
+      if (ai >= 0) {
+        const a = animals.remove(ai)!;
+        particles.burst(Math.floor(a.body.x), Math.floor(a.body.y + 0.3), Math.floor(a.body.z), ANIMALS[a.kind].color);
+        fx('place', { blockId: BlockId.WoolWhite, rate: ANIMALS[a.kind].pitch * 1.2, volume: 0.7 });
+        autosave.markDirty();
+        return;
+      }
       if (!hit) return;
       const [x, y, z] = hit.block;
       // Une case de meuble : tout le meuble est enlevé (voir World.setBlock).
@@ -492,10 +542,26 @@ export async function startGame(app: HTMLElement): Promise<void> {
       if (placer.active) return; // pose d'un plan en cours : POSER est masqué
       if (standFromAction(repeat)) return;
       const hit = target();
+      // Un animal visé (plus près que le bloc) : on le nourrit (cœurs ; il suit l'enfant).
+      const fed = repeat ? -1 : animals.pick(lookRay.origin, lookRay.dir, hit ? hit.distance : REACH);
+      if (fed >= 0) {
+        const a = animals.feed(fed)!;
+        hearts(a.body.x, a.body.y + a.body.h, a.body.z);
+        fx('place', { blockId: BlockId.WoolWhite, rate: ANIMALS[a.kind].pitch * 1.3, volume: 0.6 });
+        return;
+      }
       if (!hit) return;
+      // Culture mûre visée : récolte (elle repart du semis).
+      if (isCrop(hit.id) && crops.isRipe(hit.block[0], hit.block[1], hit.block[2])) {
+        if (!repeat && crops.harvest(hit.block[0], hit.block[1], hit.block[2])) {
+          particles.burst(hit.block[0], hit.block[1], hit.block[2], BLOCKS[hit.id].color);
+          fx('break', { blockId: BlockId.Leaves, rate: 1.2, volume: 0.7 });
+        }
+        return;
+      }
       // Viser une porte, une trappe, un portillon, une armoire, un coffre : POSER l'ouvre / le ferme
       // (une fois par appui : la répétition du bouton maintenu ne fait rien).
-      if (isOpenable(hit.id)) {
+      if (isOpenable(hit.id) && !placesOnTop(hit.id, hit.normal[1])) {
         if (!repeat) toggleFurniture(hit.block[0], hit.block[1], hit.block[2]);
         return;
       }
@@ -511,7 +577,22 @@ export async function startGame(app: HTMLElement): Promise<void> {
       // Case libre : air, ou eau (on construit sous l'eau : le bloc remplace l'eau).
       const current = world.getBlock(x, y, z);
       if (current !== BlockId.Air && current !== BlockId.Water) return;
-      if (furnitureDef(selected)) {
+      const kind = animalKindOf(selected);
+      if (kind) {
+        // Animal : un par appui (pas de répétition), au milieu de la case visée.
+        if (repeat || !animals.spawn(kind, x + 0.5, y, z + 0.5, player.state.yaw + Math.PI)) return;
+        particles.burst(x, y, z, ANIMALS[kind].color);
+        fx('place', { blockId: BlockId.WoolWhite, rate: ANIMALS[kind].pitch, volume: 0.8 });
+        autosave.markDirty();
+        return;
+      }
+      if (isCrop(selected)) {
+        // Semis : seulement sur l'herbe ou la terre, qui devient de la terre labourée.
+        const ground = world.getBlock(x, y - 1, z);
+        if (!isPlantable(ground)) return;
+        if (!world.placeFurniture(x, y, z, selected, 0)) return;
+        if (ground === BlockId.Grass) world.setBlock(x, y - 1, z, BlockId.Dirt);
+      } else if (furnitureDef(selected)) {
         // Meuble : toutes ses cases libres, dans le monde et hors du joueur, sinon rien.
         if (!placeFurniture(x, y, z, hit.normal[1])) return;
       } else {
@@ -539,8 +620,11 @@ export async function startGame(app: HTMLElement): Promise<void> {
       seed = randomSeed();
       placer.reset(); // plus rien à annuler dans l'ancien monde
       generateWorld(world, seed);
+      animals.load([]);
       const s = findSpawn(world);
       player.setSpawn(s);
+      spawnPoint = s;
+      home = null;
       player.teleport(s);
       worldRenderer.rebuildAround(s, REMESH_SYNC_RADIUS);
       monsters?.reset();
@@ -584,7 +668,10 @@ export async function startGame(app: HTMLElement): Promise<void> {
     const s = shiftSaved(saved, shift);
     seed = s.seed;
     placer.reset();
-    player.setSpawn(findSpawn(world));
+    spawnPoint = findSpawn(world);
+    player.setSpawn(spawnPoint);
+    home = s.home ? { ...s.home } : null;
+    animals.load(validateAnimals(s.animals));
     player.teleport(s.player.position);
     worldRenderer.rebuildAround(s.player.position, REMESH_SYNC_RADIUS);
     monsters?.reset();
@@ -639,9 +726,11 @@ export async function startGame(app: HTMLElement): Promise<void> {
     onHome: () => showHome(),
   });
   refreshRestoreButton();
-  hud = new Hud(document.body, actions, PALETTE, (id) => BLOCKS[id].color, {
+  hud = new Hud(document.body, actions, PALETTE, paletteColor, {
     initialSelected: selected,
     furniturePalette: FURNITURE_PALETTE,
+    animalPalette: [...ANIMAL_IDS, ...CROPS],
+    animalLabels: ANIMAL_LABELS,
     initialSoundOn: sound.enabled,
     onJumpChange: (down) => input.setButton('jump', down),
     onDescendChange: (down) => input.setButton('descend', down),
@@ -679,10 +768,35 @@ export async function startGame(app: HTMLElement): Promise<void> {
     if (cube) hud.setTabIcon('blocks', cube);
   }
   // Meubles : mini-rendus Three hors écran (une fois), avec les vraies recettes.
-  const furnitureIcons = renderFurnitureIcons(renderer, atlas, FURNITURE_PALETTE);
+  const furnitureIcons = renderFurnitureIcons(renderer, atlas, [...FURNITURE_PALETTE, ...CROPS]);
   for (const [id, url] of furnitureIcons) hud.setBlockIcon(id, url);
   const chair = furnitureIcons.get(BlockId.ChairRed);
   if (chair) hud.setTabIcon('furniture', chair);
+  const animalIcons = renderAnimalIcons(renderer, atlas);
+  for (const [id, url] of animalIcons) hud.setBlockIcon(id as BlockId, url);
+  const cowIcon = animalIcons.get(ANIMAL_IDS[0]);
+  if (cowIcon) hud.setTabIcon('animals', cowIcon);
+
+  // ---------- Carte (petite carte, grande carte, aller à la maison / à un drapeau) ----------
+  /** Point libre (pieds et tête hors des blocs pleins) en montant à partir de `t`. */
+  const freeSpot = (t: { x: number; y: number; z: number }): { x: number; y: number; z: number } => {
+    let y = Math.max(1, Math.floor(t.y));
+    while (y < world.sizeY + 2 && (world.isSolid(t.x, y, t.z) || world.isSolid(t.x, y + 1, t.z))) y++;
+    return { x: t.x, y, z: t.z };
+  };
+  const worldMap = new WorldMap(document.body, {
+    world,
+    player: () => ({ x: player.state.position.x, z: player.state.position.z, yaw: player.state.yaw }),
+    home: () => home ?? spawnPoint,
+    onTap: () => fx('click'),
+    onOpen: () => hud?.releaseAllPresses(),
+    onTeleport: (t) => {
+      placer.cancel();
+      player.teleport(freeSpot(t));
+      fx('newWorld', { volume: 0.5, rate: 1.3 });
+      autosave.markDirty('player');
+    },
+  });
 
   const debugOverlay = debug
     ? new DebugOverlay(document.body, renderer, worldRenderer.stats, () => {
@@ -826,7 +940,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
     } else {
       stepTimer = STEP_INTERVAL * 0.6; // le premier pas arrive vite à la reprise
     }
-    if (wasOnGround && !player.onGround && !player.flying && !player.inWater && player.velocity.y > 0 && !quietJump) sfx('jump');
+    if (wasOnGround && !player.onGround && !player.flying && !player.inWater && !player.climbing && player.velocity.y > 0 && !quietJump) sfx('jump');
     quietJump = false;
     wasOnGround = player.onGround;
     // Eau : « plouf » à l'entrée (pas plus d'une fois par seconde), voile bleu tête sous l'eau.
@@ -866,12 +980,18 @@ export async function startGame(app: HTMLElement): Promise<void> {
     }
 
     // Monstres (mode monstres seulement) : simulation puis pavés à dessiner.
+    if (!homeVisible) {
+      animals.update(dt);
+      crops.update(dt);
+    }
+    animals.emit(camera);
     if (monsters) {
       if (!homeVisible) monsters.update(dt);
       monsters.emit(camera);
     }
     // Plans : le fantôme suit le regard (pas pendant l'écran d'accueil) ; ↶ expire après 8 s.
     if (!homeVisible) placer.update(now);
+    worldMap.update(now);
     highlight.update(thirdPerson.active || placer.active ? null : target());
     particles.update(dt);
     furniture.update(dt);
@@ -918,7 +1038,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
 
   // Accès console (débogage, tests navigateur) : seulement avec ?debug ou en développement.
   if (debug || import.meta.env.DEV) Object.assign(window, {
-    __game: { world, player, hud, input, actions, furniture, autosave, store, sound, renderer, worldRenderer, scene, camera, credits, get seed() { return seed; }, get selected() { return selected; },
+    __game: { world, player, hud, input, actions, furniture, autosave, store, sound, renderer, worldRenderer, scene, camera, credits, worldMap, animals, crops, get home() { return home; }, get seed() { return seed; }, get selected() { return selected; },
       // Mode monstres (tests navigateur) : système courant (null en mode calme), mode, bascule.
       get monsters() { return monsters; },
       get mode() { return mode; },

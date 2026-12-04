@@ -9,6 +9,7 @@ import {
   furnitureCells,
   isFurniture,
   isOpenable,
+  placesOnTop,
   makeState,
   partOffset,
   rotFromYaw,
@@ -30,16 +31,20 @@ function room(): World {
 }
 
 describe('meubles : définitions', () => {
-  it('ids 32 à 51 et 53 (tabouret), tous définis, dans la palette des meubles, jamais dans celle des blocs', () => {
+  it('ids 32 à 51, 53 (tabouret), 54 (échelle), 55 à 58 (drapeaux) et 59 à 61 (potager), jamais dans la palette des blocs', () => {
     const ids = Object.keys(FURNITURE).map(Number).sort((a, b) => a - b);
     expect(ids[0]).toBe(32);
-    expect(ids[ids.length - 1]).toBe(53); // tabouret (la lave, 52, n'est pas un meuble)
-    expect(ids.length).toBe(21);
-    expect(BLOCK_COUNT).toBe(54);
+    expect(ids[ids.length - 1]).toBe(61); // fleurs (la lave, 52, n'est pas un meuble)
+    expect(ids.length).toBe(29);
+    expect(BLOCK_COUNT).toBe(62);
+    expect([BlockId.Wheat, BlockId.Carrot, BlockId.Flowers]).toEqual([59, 60, 61]);
+    expect([BlockId.Stool, BlockId.Ladder, BlockId.FlagRed, BlockId.FlagGreen]).toEqual([53, 54, 55, 58]);
     for (const id of ids) {
       expect(BLOCKS[id as BlockId].transparent).toBe(true); // ne cachent pas les faces voisines
       expect(PALETTE).not.toContain(id);
-      expect(FURNITURE_PALETTE).toContain(id);
+      // Cultures : dans l'onglet « Ferme » (avec les animaux), pas dans celui des meubles.
+      if (FURNITURE[id as BlockId]!.kind === 'crop') expect(FURNITURE_PALETTE).not.toContain(id);
+      else expect(FURNITURE_PALETTE).toContain(id);
     }
     expect(new Set(FURNITURE_PALETTE).size).toBe(FURNITURE_PALETTE.length);
     expect(isFurniture(BlockId.Water)).toBe(false);
@@ -79,6 +84,21 @@ describe('meubles : définitions', () => {
     const wardrobe = FURNITURE[BlockId.Wardrobe]!;
     expect(furnitureCells(wardrobe, 4, 1, 4, 2)).toEqual([[4, 1, 4], [4, 2, 4]]);
     expect(furnitureCells(FURNITURE[BlockId.Rug]!, 4, 1, 4, 0)).toEqual([[4, 1, 4], [5, 1, 4], [4, 1, 3], [5, 1, 3]]);
+  });
+});
+
+describe('meubles : poser par-dessus', () => {
+  it('dessus d’un coffre, d’une armoire, d’une porte, d’un portillon : on pose ; sinon on ouvre', () => {
+    for (const id of [BlockId.Chest, BlockId.Wardrobe, BlockId.DoorWood, BlockId.DoorGlass, BlockId.Gate]) {
+      expect(placesOnTop(id, 1)).toBe(true);
+      expect(placesOnTop(id, 0)).toBe(false);
+      expect(placesOnTop(id, -1)).toBe(false);
+    }
+  });
+  it('trappe, sièges, lits, blocs normaux : jamais', () => {
+    for (const id of [BlockId.Trapdoor, BlockId.ChairRed, BlockId.Stool, BlockId.SofaRed, BlockId.BedRed, BlockId.Stone]) {
+      expect(placesOnTop(id, 1)).toBe(false);
+    }
   });
 });
 

@@ -439,3 +439,42 @@ describe('Player – élan externe (poussée d\'un monstre, rebond sur la lave)'
     expect(p.velocity.y).toBe(0);
   });
 });
+
+describe('Player – échelle', () => {
+  /** Sol en y = 0, palier de 5 blocs en z ≤ 2 (dessus à y = 6), échelle contre lui en z = 3. */
+  function ladderWorld(): World {
+    const w = new World(16, 16, 16);
+    for (let x = 0; x < 16; x++) for (let z = 0; z < 16; z++) w.setBlockRaw(x, 0, z, BlockId.Stone);
+    for (let x = 0; x < 16; x++) for (let y = 1; y <= 5; y++) for (let z = 0; z <= 2; z++) w.setBlockRaw(x, y, z, BlockId.Stone);
+    for (let y = 1; y <= 5; y++) expect(w.placeFurniture(5, y, 3, BlockId.Ladder, 0)).toBe(true);
+    return w;
+  }
+
+  it('avancer contre l’échelle fait monter jusqu’au palier, sur lequel on arrive', () => {
+    const w = ladderWorld();
+    const p = new Player({ x: 5.5, y: 1, z: 3.5 });
+    run(p, w, 4, input({ move: { x: 0, z: 1 } }));
+    expect(p.state.position.y).toBeCloseTo(6, 1);
+    expect(p.state.position.z).toBeLessThan(3);
+    expect(p.onGround).toBe(true);
+  });
+
+  it('sans rien toucher on reste accroché ; reculer fait descendre', () => {
+    const w = ladderWorld();
+    const p = new Player({ x: 5.5, y: 1, z: 3.5 });
+    run(p, w, 0.6, input({ jump: true }));
+    const y = p.state.position.y;
+    expect(y).toBeGreaterThan(2);
+    expect(p.climbing).toBe(true);
+    run(p, w, 1, input());
+    expect(p.state.position.y).toBeCloseTo(y, 1);
+    run(p, w, 3, input({ move: { x: 0, z: -1 } }));
+    expect(p.state.position.y).toBeCloseTo(1, 1);
+  });
+
+  it('on traverse une échelle (jamais solide)', () => {
+    const w = ladderWorld();
+    expect(w.isSolid(5, 1, 3)).toBe(false);
+    expect(w.isClimbable(5.5, 1.2, 3.5)).toBe(true);
+  });
+});

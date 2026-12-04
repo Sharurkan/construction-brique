@@ -13,7 +13,7 @@ import { FURNITURE, rotateXZ } from '../../engine/furniture';
 import { MAX_SX, MAX_SY, MAX_SZ, type Blueprint } from './format';
 
 /** Meubles autorisés dans un plan : portes, portillon, barrière (pas de meuble d'intérieur). */
-export const ALLOWED_FURNITURE = new Set<BlockId>([BlockId.DoorWood, BlockId.DoorGlass, BlockId.Gate, BlockId.Fence]);
+export const ALLOWED_FURNITURE = new Set<BlockId>([BlockId.DoorWood, BlockId.DoorGlass, BlockId.Gate, BlockId.Fence, BlockId.Ladder]);
 const DOORS = new Set<BlockId>([BlockId.DoorWood, BlockId.DoorGlass]);
 
 /** Grille de marche : plan + marge dehors (sol plat au niveau de la fondation). */
@@ -21,6 +21,7 @@ class WalkGrid {
   readonly m = 3;
   private readonly fence = new Set<number>();
   private readonly door = new Set<number>();
+  private readonly ladders = new Set<number>();
 
   constructor(private readonly bp: Blueprint) {
     for (const f of bp.furniture) {
@@ -29,6 +30,7 @@ class WalkGrid {
       for (let j = 0; j < def.h; j++) {
         const k = this.key(f.x, f.y + j, f.z);
         if (f.id === BlockId.Fence) this.fence.add(k);
+        else if (f.id === BlockId.Ladder) this.ladders.add(k); // traversée, on y grimpe
         else this.door.add(k); // portes et portillon : ouverts pour la marche
       }
     }
@@ -49,6 +51,11 @@ class WalkGrid {
     const id = bp.blocks[x + bp.sx * (z + bp.sz * y)] as BlockId;
     if (id === BlockId.Air) return y === 0; // trou dans la fondation : le terrain est dessous
     return BLOCKS[id].solid;
+  }
+
+  /** Échelle dans la case (x, y, z). */
+  ladder(x: number, y: number, z: number): boolean {
+    return this.ladders.has(this.key(x, y, z));
   }
 
   /** On peut s'y tenir : sol plein dessous, 2 cases libres (le joueur fait 1,7). */
@@ -75,10 +82,17 @@ class WalkGrid {
     };
     while (queue.length) {
       const [cx, cy, cz] = queue.pop()!;
+      // Échelle : on monte (jusqu'à avoir les pieds au-dessus du dernier barreau) et on descend.
+      if (this.ladder(cx, cy, cz)) {
+        if (!this.solid(cx, cy + 1, cz) && !this.solid(cx, cy + 2, cz)) push(cx, cy + 1, cz);
+        if (this.ladder(cx, cy - 1, cz) || this.standable(cx, cy - 1, cz)) push(cx, cy - 1, cz);
+      } else if (this.ladder(cx, cy - 1, cz)) push(cx, cy - 1, cz);
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = cx + dx;
         const nz = cz + dz;
         if (this.standable(nx, cy, nz)) push(nx, cy, nz);
+        // Entrer dans une échelle (pieds dedans, tête libre).
+        else if (this.ladder(nx, cy, nz) && !this.solid(nx, cy + 1, nz)) push(nx, cy, nz);
         // Monter d'un bloc : place pour le saut au-dessus de soi (tête à ~2,95).
         else if (this.standable(nx, cy + 1, nz) && !this.solid(cx, cy + 2, cz)) push(nx, cy + 1, nz);
         // Descendre (on tombe sans dégât) : passage libre puis chute jusqu'au premier sol.
@@ -136,7 +150,12 @@ export function validateBlueprint(bp: Blueprint): ValidationReport {
       if (occupied.has(k)) err(`${BlockId[f.id]} (${f.x},${f.y},${f.z}) chevauche un autre meuble`);
       occupied.add(k);
     }
-    if (!grid.solid(f.x, f.y - 1, f.z)) {
+    if (f.id === BlockId.Ladder) {
+      // Échelle : posée au sol ou sur une autre échelle, dos contre un bloc plein.
+      if (!grid.solid(f.x, f.y - 1, f.z) && !grid.ladder(f.x, f.y - 1, f.z)) err(`échelle (${f.x},${f.y},${f.z}) sans sol ni échelle dessous`);
+      const [bx, bz] = rotateXZ(0, -1, f.rot);
+      if (!grid.solid(f.x + bx, f.y, f.z + bz)) err(`échelle (${f.x},${f.y},${f.z}) : pas de mur derrière`);
+    } else if (!grid.solid(f.x, f.y - 1, f.z)) {
       err(`${BlockId[f.id]} (${f.x},${f.y},${f.z}) sans sol dessous`);
     }
     if (DOORS.has(f.id)) doorAt.set(grid.key(f.x, f.y, f.z), { rot: f.rot, variant: !!f.variant });
@@ -180,7 +199,7 @@ export function validateBlueprint(bp: Blueprint): ValidationReport {
   }
   if (bp.rooms.length === 0) err('aucune pièce');
   const upper = bp.rooms.some((r) => r.boxes.some((b) => b.y0 > 1));
-  if (upper && bp.stairs.length === 0) err('étages sans escalier');
+  if (upper && bp.stairs.length === 0 && !bp.furniture.some((f) => f.id === BlockId.Ladder)) err('étages sans escalier ni échelle');
 
   // ---------- Accessibilité ----------
   const reached = grid.reach(bp.entrance.x, 1, bp.entrance.z);

@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three';
 import { BlockId } from '../../core/types';
-import { furnitureDef, stateVariant, type FurnitureDef } from '../../engine/furniture';
+import { CROP_RIPE, furnitureDef, stateVariant, type FurnitureDef } from '../../engine/furniture';
 
 export type Pass = 0 | 1 | 2; // opaque, découpe (feuilles), verre
 
@@ -304,7 +304,55 @@ function gate(b: Builder): void {
   b.box(0.6, 0.5, -0.09, 0.68, 0.6, 0.09, 'gold_block').fixed();
 }
 
-function build(f: FurnitureDef, variant: boolean): Builder {
+/** Échelle : deux montants et cinq barreaux, collés au fond de la case (contre le mur, −Z). */
+function ladder(b: Builder): void {
+  const z0 = -0.5;
+  const z1 = -0.5 + 0.1;
+  b.box(-0.42, 0, z0, -0.32, 1, z1, 'log_side')
+    .box(0.32, 0, z0, 0.42, 1, z1, 'log_side');
+  for (let i = 0; i < 5; i++) {
+    const y = 0.1 + i * 0.2;
+    b.box(-0.32, y, z0 + 0.02, 0.32, y + 0.07, z1 - 0.02, 'planks', WOOD_MID);
+  }
+}
+
+/** Drapeau : socle, mât de 2 blocs et étendard de laine de couleur (vers la droite). */
+function flag(b: Builder, color: string): void {
+  const wool = COLOR_TILE[color] ?? 'wool_red';
+  b.box(-0.2, 0, -0.2, 0.2, 0.12, 0.2, 'cobblestone')
+    .box(-0.05, 0.12, -0.05, 0.05, 1.95, 0.05, 'log_side')
+    .box(-0.08, 1.95, -0.08, 0.08, 2.05, 0.08, 'gold_block')
+    .box(0.05, 1.3, -0.03, 0.75, 1.85, 0.03, wool);
+}
+
+/**
+ * Culture du potager : sillon de terre et pousses en 4 étapes (0 semis → 3 mûr). Blé doré,
+ * carottes (fanes vertes, carottes orange qui dépassent), fleurs de toutes les couleurs.
+ */
+function crop(b: Builder, id: BlockId, stage: number): void {
+  b.box(-0.45, 0, -0.45, 0.45, 0.06, 0.45, 'dirt', 0x8a6040);
+  const ripe = stage >= CROP_RIPE;
+  const h = [0.15, 0.35, 0.6, 0.8][Math.max(0, Math.min(3, stage))];
+  const spots: Array<[number, number]> = [[-0.25, -0.25], [0.2, -0.22], [-0.2, 0.22], [0.25, 0.25], [0, 0]];
+  spots.forEach(([x, z], i) => {
+    const hh = h * (0.85 + ((i * 37) % 10) / 40);
+    if (id === BlockId.Wheat) {
+      const c = ripe ? 0xe8c84a : stage === 2 ? 0xb8d050 : 0x6cc040;
+      b.box(x - 0.03, 0.06, z - 0.03, x + 0.03, 0.06 + hh, z + 0.03, 'wool_white', c);
+      if (stage >= 2) b.box(x - 0.06, hh - 0.1, z - 0.06, x + 0.06, 0.06 + hh + 0.04, z + 0.06, 'wool_white', ripe ? 0xf0d060 : 0xc8d860);
+    } else if (id === BlockId.Carrot) {
+      b.box(x - 0.07, 0.06, z - 0.07, x + 0.07, 0.06 + hh * 0.7, z + 0.07, 'wool_white', 0x4caf3a);
+      if (ripe) b.box(x - 0.06, 0.02, z - 0.06, x + 0.06, 0.14, z + 0.06, 'wool_white', 0xff8a1f);
+    } else {
+      const petals = [0xf06ab0, 0xffc61a, 0x3a8dff, 0xff4f5a, 0x9b5cff][i];
+      b.box(x - 0.025, 0.06, z - 0.025, x + 0.025, 0.06 + hh, z + 0.025, 'wool_white', 0x4caf3a);
+      if (stage >= 2) b.box(x - 0.08, 0.06 + hh - 0.02, z - 0.08, x + 0.08, 0.06 + hh + 0.06, z + 0.08, 'wool_white', ripe ? petals : 0x8ad070);
+      if (ripe) b.box(x - 0.03, 0.06 + hh + 0.06, z - 0.03, x + 0.03, 0.06 + hh + 0.08, z + 0.03, 'wool_white', 0xffe14a);
+    }
+  });
+}
+
+function build(f: FurnitureDef, variant: boolean, stage = 0): Builder {
   const b = new Builder();
   const c = f.color ?? 'red';
   switch (f.kind) {
@@ -324,6 +372,9 @@ function build(f: FurnitureDef, variant: boolean): Builder {
     case 'gate': gate(b); break;
     case 'fence': fence(b); break;
     case 'stool': stool(b); break;
+    case 'ladder': ladder(b); break;
+    case 'flag': flag(b, c); break;
+    case 'crop': crop(b, f.id, stage); break;
   }
   return b;
 }
@@ -334,14 +385,15 @@ const cache = new Map<number, Recipe>();
  * Recette (mise en cache) d'un meuble ; `variant` = bit 6 de l'état (porte à gonds à droite).
  * La variante de la trappe ne change que sa hauteur (furnitureBaseY), pas sa recette.
  */
-export function furnitureRecipe(id: BlockId, variant = false): Recipe | null {
+export function furnitureRecipe(id: BlockId, variant = false, stage = 0): Recipe | null {
   const f = furnitureDef(id);
   if (!f) return null;
   const v = variant && (f.kind === 'door' || f.kind === 'doorGlass');
-  const key = id * 2 + (v ? 1 : 0);
+  const st = f.kind === 'crop' ? stage & 3 : 0;
+  const key = id * 16 + (f.kind === 'crop' ? 8 + st : v ? 1 : 0);
   let r = cache.get(key);
   if (!r) {
-    const b = build(f, v);
+    const b = build(f, v, st);
     const locals = b.boxes.map((bx) => {
       const size = new THREE.Vector3(bx.max[0] - bx.min[0], bx.max[1] - bx.min[1], bx.max[2] - bx.min[2]);
       const center = new THREE.Vector3((bx.max[0] + bx.min[0]) / 2, (bx.max[1] + bx.min[1]) / 2, (bx.max[2] + bx.min[2]) / 2);

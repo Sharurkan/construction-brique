@@ -65,6 +65,20 @@ export function validateSavedWorld(raw: unknown): SavedWorld | null {
     if (!isFiniteNumber(o.seed)) return null;
     if (!isFiniteNumber(o.selected) || !Number.isInteger(o.selected) || o.selected < 0 || o.selected > 255) return null;
     const savedAt = isFiniteNumber(o.savedAt) ? o.savedAt : 0;
+    const h = o.home as { x?: unknown; y?: unknown; z?: unknown } | undefined;
+    const home = h && typeof h === 'object' && isFiniteNumber(h.x) && isFiniteNumber(h.y) && isFiniteNumber(h.z)
+      ? { x: h.x, y: h.y, z: h.z }
+      : undefined;
+    // Animaux : [sorte 0..15, x, y, z, yaw], entrées invalides ignorées, au plus 64.
+    const animals: NonNullable<SavedWorld['animals']> = [];
+    if (Array.isArray(o.animals)) {
+      for (const a of o.animals as unknown[]) {
+        if (animals.length >= 64) break;
+        if (!Array.isArray(a) || (a.length !== 5 && a.length !== 6) || !a.every(isFiniteNumber)) continue;
+        if (!Number.isInteger(a[0]) || a[0] < 0 || a[0] > 15) continue;
+        animals.push(a.length === 6 ? [a[0], a[1], a[2], a[3], a[4], a[5]] : [a[0], a[1], a[2], a[3], a[4]]);
+      }
+    }
     return {
       version: SAVE_VERSION,
       sizeX: o.sizeX,
@@ -76,6 +90,8 @@ export function validateSavedWorld(raw: unknown): SavedWorld | null {
       player,
       selected: o.selected,
       savedAt,
+      ...(home ? { home } : {}),
+      ...(animals.length ? { animals } : {}),
     };
   } catch {
     return null;

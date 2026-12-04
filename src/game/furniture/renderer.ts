@@ -17,6 +17,7 @@ import {
   statePart,
   stateRot,
   stateVariant,
+  cropStage,
   type FurnitureDef,
   type TextureAtlas,
   type World,
@@ -173,7 +174,7 @@ export class FurnitureRenderer {
     const id = this.world.data[key] as BlockId;
     const def = furnitureDef(id);
     const state = this.world.states[key];
-    const recipe = def ? furnitureRecipe(id, stateVariant(state)) : null;
+    const recipe = def ? furnitureRecipe(id, stateVariant(state), def.kind === 'crop' ? cropStage(state) : 0) : null;
     if (!def || !recipe) return;
     const open = stateOpen(state) ? 1 : 0;
     const prev = this.entries.get(key);

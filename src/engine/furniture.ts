@@ -18,7 +18,7 @@ import { BlockId } from '../core/types';
 
 export type FurnitureKind =
   | 'bed' | 'wardrobe' | 'table' | 'chair' | 'bookshelf' | 'sofa' | 'lamp' | 'chest' | 'plant' | 'rug'
-  | 'door' | 'doorGlass' | 'trapdoor' | 'gate' | 'fence' | 'stool';
+  | 'door' | 'doorGlass' | 'trapdoor' | 'gate' | 'fence' | 'stool' | 'ladder' | 'flag' | 'crop';
 
 export type FurnitureColor = 'red' | 'blue' | 'yellow' | 'green';
 
@@ -66,7 +66,47 @@ const LIST: FurnitureDef[] = [
   def(BlockId.Gate, 'gate', 1, 1, 1, { solid: 'closed', openable: true }),
   def(BlockId.Fence, 'fence', 1, 1, 1),
   def(BlockId.Stool, 'stool', 1, 1, 1),
+  // Échelle : on la traverse (on grimpe dedans), barreaux contre le mur au fond de la case.
+  def(BlockId.Ladder, 'ladder', 1, 1, 1, { solid: 'never' }),
+  // Drapeaux : 2 cases de haut (mât), traversables, repérés sur la carte.
+  def(BlockId.FlagRed, 'flag', 1, 1, 2, { solid: 'never', color: 'red', material: 'soft' }),
+  def(BlockId.FlagBlue, 'flag', 1, 1, 2, { solid: 'never', color: 'blue', material: 'soft' }),
+  def(BlockId.FlagYellow, 'flag', 1, 1, 2, { solid: 'never', color: 'yellow', material: 'soft' }),
+  def(BlockId.FlagGreen, 'flag', 1, 1, 2, { solid: 'never', color: 'green', material: 'soft' }),
+  // Potager : cultures traversables qui poussent (étape dans l'état, voir cropStage).
+  def(BlockId.Wheat, 'crop', 1, 1, 1, { solid: 'never', color: 'yellow', material: 'soft' }),
+  def(BlockId.Carrot, 'crop', 1, 1, 1, { solid: 'never', color: 'red', material: 'soft' }),
+  def(BlockId.Flowers, 'crop', 1, 1, 1, { solid: 'never', color: 'blue', material: 'soft' }),
 ];
+
+/** Cultures du potager (ordre de la palette). */
+export const CROPS: readonly BlockId[] = [BlockId.Wheat, BlockId.Carrot, BlockId.Flowers];
+/** Dernière étape de pousse (mûr). */
+export const CROP_RIPE = 3;
+
+export function isCrop(id: number): boolean {
+  return id >= BlockId.Wheat && id <= BlockId.Flowers;
+}
+
+/**
+ * Étape de pousse d'une culture, 0 (semis) à 3 (mûr), rangée dans les bits « ouvert » et
+ * « variante » de l'état (une culture ne s'ouvre pas et n'a pas de variante).
+ */
+export function cropStage(state: number): number {
+  return ((state & STATE_OPEN) ? 2 : 0) + ((state & STATE_VARIANT) ? 1 : 0);
+}
+
+/** État d'une culture à l'étape `stage` (orientation `rot` conservée). */
+export function cropState(rot: number, stage: number): number {
+  return makeState(rot, 0, (stage & 2) !== 0, (stage & 1) !== 0);
+}
+
+/** Drapeaux (ordre de la palette), repérés sur la carte. */
+export const FLAGS: readonly BlockId[] = [BlockId.FlagRed, BlockId.FlagBlue, BlockId.FlagYellow, BlockId.FlagGreen];
+
+export function isFlag(id: number): boolean {
+  return id >= BlockId.FlagRed && id <= BlockId.FlagGreen;
+}
 
 /** Définition par id (undefined pour un bloc normal). */
 export const FURNITURE: Readonly<Partial<Record<BlockId, FurnitureDef>>> = Object.fromEntries(LIST.map((f) => [f.id, f]));
@@ -94,6 +134,11 @@ export const FURNITURE_PALETTE: BlockId[] = [
   BlockId.Trapdoor,
   BlockId.Gate,
   BlockId.Fence,
+  BlockId.Ladder,
+  BlockId.FlagRed,
+  BlockId.FlagBlue,
+  BlockId.FlagYellow,
+  BlockId.FlagGreen,
 ];
 
 export function isFurniture(id: number): boolean {
@@ -106,6 +151,17 @@ export function furnitureDef(id: number): FurnitureDef | undefined {
 
 export function isOpenable(id: number): boolean {
   return FURNITURE[id as BlockId]?.openable === true;
+}
+
+/**
+ * POSER en visant le DESSUS de ce meuble pose le bloc choisi par-dessus (au lieu de l'ouvrir) :
+ * armoire, coffre, portes, portillon. Pas la trappe (son dessus est le plancher qu'on ouvre),
+ * ni les sièges et lits (le dessus est justement là où l'on s'assoit / se couche).
+ */
+export function placesOnTop(id: number, normalY: number): boolean {
+  if (normalY !== 1) return false;
+  const k = FURNITURE[id as BlockId]?.kind;
+  return k === 'wardrobe' || k === 'chest' || k === 'door' || k === 'doorGlass' || k === 'gate';
 }
 
 // ---------- Octet d'état ----------

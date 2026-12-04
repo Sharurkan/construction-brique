@@ -45,7 +45,7 @@ export function renderFurnitureIcons(
     renderer.setClearColor(0x000000, 0);
     for (const id of ids) {
       const f = furnitureDef(id);
-      const recipe = furnitureRecipe(id);
+      const recipe = furnitureRecipe(id, false, f?.kind === 'crop' ? 3 : 0); // culture : vignette mûre
       if (!f || !recipe) continue;
       const scene = new THREE.Scene();
       const meshes: THREE.InstancedMesh[] = [];
