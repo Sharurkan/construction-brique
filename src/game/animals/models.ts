@@ -107,8 +107,48 @@ function chicken(b: BoxBatch, p: AnimalPose): void {
   b.pop();
 }
 
+function rabbit(b: BoxBatch, p: AnimalPose): void {
+  const fur = 0xc9a27e;
+  const light = 0xf2e6d6;
+  const hop = Math.max(0, Math.sin(p.walk)) * p.speed;
+  b.push().rotX(-hop * 0.25);
+  b.box(-0.13, 0.04, -0.2, 0.13, 0.3, 0.12, W, fur);
+  b.box(-0.06, 0.12, -0.27, 0.06, 0.24, -0.2, W, 0xffffff); // queue
+  b.box(-0.14, 0, -0.18, -0.05, 0.08, 0.02, W, fur).box(0.05, 0, -0.18, 0.14, 0.08, 0.02, W, fur); // pattes arrière
+  b.box(-0.1, 0, 0.06, -0.04, 0.1, 0.12, W, light).box(0.04, 0, 0.06, 0.1, 0.1, 0.12, W, light);
+  b.push().translate(0, 0.28, 0.1).rotX(p.graze * 0.5);
+  b.box(-0.1, -0.06, -0.04, 0.1, 0.12, 0.12, W, fur);
+  b.box(-0.08, 0.12, -0.02, -0.03, 0.34, 0.02, W, fur).box(0.03, 0.12, -0.02, 0.08, 0.34, 0.02, W, fur); // oreilles
+  b.box(-0.07, 0.15, 0.0, -0.04, 0.3, 0.021, W, 0xf5a3b5).box(0.04, 0.15, 0.0, 0.07, 0.3, 0.021, W, 0xf5a3b5);
+  b.box(-0.02, -0.01, 0.12, 0.02, 0.02, 0.13, W, 0xf5a3b5); // nez
+  eyes(b, p, 0.055, 0.05, 0.12, 0.03);
+  b.pop();
+  b.pop();
+}
+
+function bird(b: BoxBatch, p: AnimalPose): void {
+  const blue = 0x3a8dff;
+  const flap = p.speed > 0.9 ? Math.sin(p.walk * 3) * 0.9 : 0;
+  b.box(-0.01, 0, -0.01, 0.01, 0.08, 0.01, W, 0xffc61a);
+  b.box(-0.08, 0.08, -0.12, 0.08, 0.2, 0.08, W, blue);
+  b.box(-0.05, 0.09, -0.01, 0.05, 0.17, 0.081, W, 0xff8a5a); // ventre orange
+  b.box(-0.04, 0.12, -0.2, 0.04, 0.16, -0.12, W, 0x2a5fc0); // queue
+  for (const s of [-1, 1]) {
+    b.push().translate(s * 0.08, 0.18, -0.02).rotZ(s * flap);
+    b.box(s > 0 ? 0 : -0.12, -0.01, -0.07, s > 0 ? 0.12 : 0, 0.01, 0.06, W, 0x2a5fc0);
+    b.pop();
+  }
+  b.push().translate(0, 0.2, 0.06).rotX(p.graze * 0.8);
+  b.box(-0.06, 0, -0.04, 0.06, 0.1, 0.06, W, blue);
+  b.box(-0.015, 0.03, 0.06, 0.015, 0.05, 0.1, W, 0xffc61a);
+  eyes(b, p, 0.035, 0.065, 0.06, 0.022);
+  b.pop();
+}
+
 export function emitAnimal(b: BoxBatch, kind: AnimalKind, p: AnimalPose): void {
   switch (kind) {
+    case 'rabbit': rabbit(b, p); break;
+    case 'bird': bird(b, p); break;
     case 'cow': cow(b, p); break;
     case 'pig': pig(b, p); break;
     case 'sheep': sheep(b, p); break;

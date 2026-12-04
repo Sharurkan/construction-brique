@@ -18,7 +18,7 @@ import { BlockId } from '../core/types';
 
 export type FurnitureKind =
   | 'bed' | 'wardrobe' | 'table' | 'chair' | 'bookshelf' | 'sofa' | 'lamp' | 'chest' | 'plant' | 'rug'
-  | 'door' | 'doorGlass' | 'trapdoor' | 'gate' | 'fence' | 'stool' | 'ladder' | 'flag';
+  | 'door' | 'doorGlass' | 'trapdoor' | 'gate' | 'fence' | 'stool' | 'ladder' | 'flag' | 'crop';
 
 export type FurnitureColor = 'red' | 'blue' | 'yellow' | 'green';
 
@@ -73,7 +73,33 @@ const LIST: FurnitureDef[] = [
   def(BlockId.FlagBlue, 'flag', 1, 1, 2, { solid: 'never', color: 'blue', material: 'soft' }),
   def(BlockId.FlagYellow, 'flag', 1, 1, 2, { solid: 'never', color: 'yellow', material: 'soft' }),
   def(BlockId.FlagGreen, 'flag', 1, 1, 2, { solid: 'never', color: 'green', material: 'soft' }),
+  // Potager : cultures traversables qui poussent (étape dans l'état, voir cropStage).
+  def(BlockId.Wheat, 'crop', 1, 1, 1, { solid: 'never', color: 'yellow', material: 'soft' }),
+  def(BlockId.Carrot, 'crop', 1, 1, 1, { solid: 'never', color: 'red', material: 'soft' }),
+  def(BlockId.Flowers, 'crop', 1, 1, 1, { solid: 'never', color: 'blue', material: 'soft' }),
 ];
+
+/** Cultures du potager (ordre de la palette). */
+export const CROPS: readonly BlockId[] = [BlockId.Wheat, BlockId.Carrot, BlockId.Flowers];
+/** Dernière étape de pousse (mûr). */
+export const CROP_RIPE = 3;
+
+export function isCrop(id: number): boolean {
+  return id >= BlockId.Wheat && id <= BlockId.Flowers;
+}
+
+/**
+ * Étape de pousse d'une culture, 0 (semis) à 3 (mûr), rangée dans les bits « ouvert » et
+ * « variante » de l'état (une culture ne s'ouvre pas et n'a pas de variante).
+ */
+export function cropStage(state: number): number {
+  return ((state & STATE_OPEN) ? 2 : 0) + ((state & STATE_VARIANT) ? 1 : 0);
+}
+
+/** État d'une culture à l'étape `stage` (orientation `rot` conservée). */
+export function cropState(rot: number, stage: number): number {
+  return makeState(rot, 0, (stage & 2) !== 0, (stage & 1) !== 0);
+}
 
 /** Drapeaux (ordre de la palette), repérés sur la carte. */
 export const FLAGS: readonly BlockId[] = [BlockId.FlagRed, BlockId.FlagBlue, BlockId.FlagYellow, BlockId.FlagGreen];

@@ -101,6 +101,10 @@ export const BLOCKS: Record<BlockId, BlockDef> = {
   [BlockId.FlagBlue]: furn(BlockId.FlagBlue, 'wool_blue', 0x3a6fe0, false),
   [BlockId.FlagYellow]: furn(BlockId.FlagYellow, 'wool_yellow', 0xf7d83a, false),
   [BlockId.FlagGreen]: furn(BlockId.FlagGreen, 'wool_green', 0x5cc23a, false),
+  // Potager (traversable).
+  [BlockId.Wheat]: furn(BlockId.Wheat, 'wool_yellow', 0xe8c84a, false),
+  [BlockId.Carrot]: furn(BlockId.Carrot, 'wool_orange', 0xff9a1f, false),
+  [BlockId.Flowers]: furn(BlockId.Flowers, 'wool_pink', 0xf06ab0, false),
 };
 
 /** Bloc « meuble » (voir le commentaire ci-dessus). */

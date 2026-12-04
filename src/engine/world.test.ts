@@ -49,7 +49,10 @@ describe('blocs', () => {
     expect(BlockId.Ladder).toBe(54);
     expect(BlockId.FlagRed).toBe(55);
     expect(BlockId.FlagGreen).toBe(58);
-    expect(BLOCK_COUNT).toBe(59);
+    // Potager : ajouté à la fin.
+    expect(BlockId.Wheat).toBe(59);
+    expect(BlockId.Flowers).toBe(61);
+    expect(BLOCK_COUNT).toBe(62);
   });
 
   it('lave : bloc plein (solide, opaque), cassable, dans la palette juste après l\'eau', () => {

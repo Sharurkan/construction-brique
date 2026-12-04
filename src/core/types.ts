@@ -85,6 +85,13 @@ export enum BlockId {
   FlagBlue,
   FlagYellow,
   FlagGreen,
+  /**
+   * Potager (ids 59 à 61) : cultures d'une case, traversables, qui poussent en 4 étapes
+   * (étape dans l'état du meuble, voir cropStage dans engine/furniture.ts).
+   */
+  Wheat,
+  Carrot,
+  Flowers,
 }
 
 /** Clé de tuile dans l'atlas (ex. 'grass_top'). L'atlas final viendra du pack choisi en Phase 2. */
@@ -211,8 +218,8 @@ export interface SavedWorld {
   savedAt: number;
   /** « Maison » (dernier lit où l'on s'est couché), cible du bouton maison de la carte. Absent = point d'apparition. */
   home?: { x: number; y: number; z: number };
-  /** Animaux de la ferme : [sorte, x, y, z, yaw] (voir game/animals/kinds.ts). Absent = aucun. */
-  animals?: Array<[number, number, number, number, number]>;
+  /** Animaux de la ferme : [sorte, x, y, z, yaw, âge d'un petit ?] (voir game/animals/kinds.ts). Absent = aucun. */
+  animals?: Array<[number, number, number, number, number] | [number, number, number, number, number, number]>;
 }
 
 export interface SaveStore {

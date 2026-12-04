@@ -70,13 +70,13 @@ export function validateSavedWorld(raw: unknown): SavedWorld | null {
       ? { x: h.x, y: h.y, z: h.z }
       : undefined;
     // Animaux : [sorte 0..15, x, y, z, yaw], entrées invalides ignorées, au plus 64.
-    const animals: Array<[number, number, number, number, number]> = [];
+    const animals: NonNullable<SavedWorld['animals']> = [];
     if (Array.isArray(o.animals)) {
       for (const a of o.animals as unknown[]) {
         if (animals.length >= 64) break;
-        if (!Array.isArray(a) || a.length !== 5 || !a.every(isFiniteNumber)) continue;
+        if (!Array.isArray(a) || (a.length !== 5 && a.length !== 6) || !a.every(isFiniteNumber)) continue;
         if (!Number.isInteger(a[0]) || a[0] < 0 || a[0] > 15) continue;
-        animals.push([a[0], a[1], a[2], a[3], a[4]]);
+        animals.push(a.length === 6 ? [a[0], a[1], a[2], a[3], a[4], a[5]] : [a[0], a[1], a[2], a[3], a[4]]);
       }
     }
     return {

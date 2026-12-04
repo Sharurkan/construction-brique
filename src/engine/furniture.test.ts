@@ -31,17 +31,20 @@ function room(): World {
 }
 
 describe('meubles : définitions', () => {
-  it('ids 32 à 51, 53 (tabouret), 54 (échelle) et 55 à 58 (drapeaux), dans la palette des meubles, jamais dans celle des blocs', () => {
+  it('ids 32 à 51, 53 (tabouret), 54 (échelle), 55 à 58 (drapeaux) et 59 à 61 (potager), jamais dans la palette des blocs', () => {
     const ids = Object.keys(FURNITURE).map(Number).sort((a, b) => a - b);
     expect(ids[0]).toBe(32);
-    expect(ids[ids.length - 1]).toBe(58); // drapeau vert (la lave, 52, n'est pas un meuble)
-    expect(ids.length).toBe(26);
-    expect(BLOCK_COUNT).toBe(59);
+    expect(ids[ids.length - 1]).toBe(61); // fleurs (la lave, 52, n'est pas un meuble)
+    expect(ids.length).toBe(29);
+    expect(BLOCK_COUNT).toBe(62);
+    expect([BlockId.Wheat, BlockId.Carrot, BlockId.Flowers]).toEqual([59, 60, 61]);
     expect([BlockId.Stool, BlockId.Ladder, BlockId.FlagRed, BlockId.FlagGreen]).toEqual([53, 54, 55, 58]);
     for (const id of ids) {
       expect(BLOCKS[id as BlockId].transparent).toBe(true); // ne cachent pas les faces voisines
       expect(PALETTE).not.toContain(id);
-      expect(FURNITURE_PALETTE).toContain(id);
+      // Cultures : dans l'onglet « Ferme » (avec les animaux), pas dans celui des meubles.
+      if (FURNITURE[id as BlockId]!.kind === 'crop') expect(FURNITURE_PALETTE).not.toContain(id);
+      else expect(FURNITURE_PALETTE).toContain(id);
     }
     expect(new Set(FURNITURE_PALETTE).size).toBe(FURNITURE_PALETTE.length);
     expect(isFurniture(BlockId.Water)).toBe(false);

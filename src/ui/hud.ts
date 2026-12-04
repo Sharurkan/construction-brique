@@ -78,11 +78,14 @@ export const BLOCK_LABELS_FR: Readonly<Record<BlockId, string>> = {
   [BlockId.FlagBlue]: 'Drapeau bleu',
   [BlockId.FlagYellow]: 'Drapeau jaune',
   [BlockId.FlagGreen]: 'Drapeau vert',
+  [BlockId.Wheat]: 'Blé',
+  [BlockId.Carrot]: 'Carottes',
+  [BlockId.Flowers]: 'Fleurs',
 };
 
 /** Onglets de la palette : blocs, meubles, plans (icônes seules, aria-label pour l'accessibilité). */
 export type PaletteTab = 'blocks' | 'furniture' | 'animals' | 'plans';
-const TAB_LABELS: Record<PaletteTab, string> = { blocks: 'Blocs', furniture: 'Meubles', animals: 'Animaux', plans: 'Plans' };
+const TAB_LABELS: Record<PaletteTab, string> = { blocks: 'Blocs', furniture: 'Meubles', animals: 'Ferme', plans: 'Plans' };
 
 /**
  * Onglet « Plans » (bâtiments tout faits) : une case par plan, puis, pendant la pose, les boutons

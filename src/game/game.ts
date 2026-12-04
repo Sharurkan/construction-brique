@@ -20,6 +20,8 @@ import {
   loadSavedInto,
   shiftSaved,
   isOpenable,
+  isCrop,
+  CROPS,
   placesOnTop,
   leftNeighbor,
   rightNeighbor,
@@ -58,6 +60,7 @@ import { WorldMap } from './map/map';
 import { AnimalSystem } from './animals/system';
 import { ANIMALS, ANIMAL_IDS, ANIMAL_LABELS, animalKindOf, isAnimalId, validateAnimals } from './animals/kinds';
 import { renderAnimalIcons } from './animals/icons';
+import { CropGrower, isPlantable } from './farm/crops';
 import { createGameSky } from './sky/sky';
 import { UNDERWATER_COLOR, UnderwaterTint } from './underwater';
 import { loadMode, saveMode, type GameMode } from './mode';
@@ -269,10 +272,21 @@ export async function startGame(app: HTMLElement): Promise<void> {
   // ---------- Animaux de la ferme (les deux modes) ----------
   const animals = new AnimalSystem(world, player, scene, atlas);
   animals.load(validateAnimals(restored?.animals));
+  // Potager : les cultures poussent toutes seules.
+  const crops = new CropGrower(world);
+  animals.onBirth = (baby) => {
+    hearts(baby.body.x, baby.body.y + 0.6, baby.body.z);
+    fx('place', { blockId: BlockId.WoolWhite, rate: ANIMALS[baby.kind].pitch * 1.5, volume: 0.8 });
+    autosave.markDirty();
+  };
   let selected: BlockId = restored && inPalette(restored.selected) ? (restored.selected as BlockId) : PALETTE[0];
 
   const highlight = new BlockHighlight(scene);
   const particles = new BreakParticles(scene);
+  /** Petits cœurs roses (animal nourri, naissance). */
+  const hearts = (x: number, y: number, z: number): void => {
+    particles.burst(Math.floor(x), Math.floor(y), Math.floor(z), 0xff6aa8);
+  };
 
   // ---------- Sauvegarde ----------
   const currentState = (): SavedWorld => ({
@@ -528,7 +542,23 @@ export async function startGame(app: HTMLElement): Promise<void> {
       if (placer.active) return; // pose d'un plan en cours : POSER est masqué
       if (standFromAction(repeat)) return;
       const hit = target();
+      // Un animal visé (plus près que le bloc) : on le nourrit (cœurs ; il suit l'enfant).
+      const fed = repeat ? -1 : animals.pick(lookRay.origin, lookRay.dir, hit ? hit.distance : REACH);
+      if (fed >= 0) {
+        const a = animals.feed(fed)!;
+        hearts(a.body.x, a.body.y + a.body.h, a.body.z);
+        fx('place', { blockId: BlockId.WoolWhite, rate: ANIMALS[a.kind].pitch * 1.3, volume: 0.6 });
+        return;
+      }
       if (!hit) return;
+      // Culture mûre visée : récolte (elle repart du semis).
+      if (isCrop(hit.id) && crops.isRipe(hit.block[0], hit.block[1], hit.block[2])) {
+        if (!repeat && crops.harvest(hit.block[0], hit.block[1], hit.block[2])) {
+          particles.burst(hit.block[0], hit.block[1], hit.block[2], BLOCKS[hit.id].color);
+          fx('break', { blockId: BlockId.Leaves, rate: 1.2, volume: 0.7 });
+        }
+        return;
+      }
       // Viser une porte, une trappe, un portillon, une armoire, un coffre : POSER l'ouvre / le ferme
       // (une fois par appui : la répétition du bouton maintenu ne fait rien).
       if (isOpenable(hit.id) && !placesOnTop(hit.id, hit.normal[1])) {
@@ -556,7 +586,13 @@ export async function startGame(app: HTMLElement): Promise<void> {
         autosave.markDirty();
         return;
       }
-      if (furnitureDef(selected)) {
+      if (isCrop(selected)) {
+        // Semis : seulement sur l'herbe ou la terre, qui devient de la terre labourée.
+        const ground = world.getBlock(x, y - 1, z);
+        if (!isPlantable(ground)) return;
+        if (!world.placeFurniture(x, y, z, selected, 0)) return;
+        if (ground === BlockId.Grass) world.setBlock(x, y - 1, z, BlockId.Dirt);
+      } else if (furnitureDef(selected)) {
         // Meuble : toutes ses cases libres, dans le monde et hors du joueur, sinon rien.
         if (!placeFurniture(x, y, z, hit.normal[1])) return;
       } else {
@@ -693,7 +729,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
   hud = new Hud(document.body, actions, PALETTE, paletteColor, {
     initialSelected: selected,
     furniturePalette: FURNITURE_PALETTE,
-    animalPalette: [...ANIMAL_IDS],
+    animalPalette: [...ANIMAL_IDS, ...CROPS],
     animalLabels: ANIMAL_LABELS,
     initialSoundOn: sound.enabled,
     onJumpChange: (down) => input.setButton('jump', down),
@@ -732,7 +768,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
     if (cube) hud.setTabIcon('blocks', cube);
   }
   // Meubles : mini-rendus Three hors écran (une fois), avec les vraies recettes.
-  const furnitureIcons = renderFurnitureIcons(renderer, atlas, FURNITURE_PALETTE);
+  const furnitureIcons = renderFurnitureIcons(renderer, atlas, [...FURNITURE_PALETTE, ...CROPS]);
   for (const [id, url] of furnitureIcons) hud.setBlockIcon(id, url);
   const chair = furnitureIcons.get(BlockId.ChairRed);
   if (chair) hud.setTabIcon('furniture', chair);
@@ -944,7 +980,10 @@ export async function startGame(app: HTMLElement): Promise<void> {
     }
 
     // Monstres (mode monstres seulement) : simulation puis pavés à dessiner.
-    if (!homeVisible) animals.update(dt);
+    if (!homeVisible) {
+      animals.update(dt);
+      crops.update(dt);
+    }
     animals.emit(camera);
     if (monsters) {
       if (!homeVisible) monsters.update(dt);
@@ -999,7 +1038,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
 
   // Accès console (débogage, tests navigateur) : seulement avec ?debug ou en développement.
   if (debug || import.meta.env.DEV) Object.assign(window, {
-    __game: { world, player, hud, input, actions, furniture, autosave, store, sound, renderer, worldRenderer, scene, camera, credits, worldMap, animals, get home() { return home; }, get seed() { return seed; }, get selected() { return selected; },
+    __game: { world, player, hud, input, actions, furniture, autosave, store, sound, renderer, worldRenderer, scene, camera, credits, worldMap, animals, crops, get home() { return home; }, get seed() { return seed; }, get selected() { return selected; },
       // Mode monstres (tests navigateur) : système courant (null en mode calme), mode, bascule.
       get monsters() { return monsters; },
       get mode() { return mode; },

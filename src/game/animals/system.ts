@@ -7,11 +7,12 @@
  * puis `emit` (pavés).
  */
 import * as THREE from 'three';
+import { BlockId } from '../../core/types';
 import type { TextureAtlas } from '../../engine/atlas';
 import { isFurniture } from '../../engine/furniture';
 import { BoxBatch } from '../monsters/box-batch';
 import { canStepUp, hazardAhead, makeBody, moveBody, overlapsSolid, turnToward, type BlockWorld, type Body } from '../monsters/logic';
-import { ANIMALS, ANIMAL_KINDS, MAX_ANIMALS, type AnimalKind, type SavedAnimal } from './kinds';
+import { ANIMALS, ANIMAL_KINDS, MAX_ANIMALS, WILD_KINDS, type AnimalKind, type FarmKind, type SavedAnimal } from './kinds';
 import { emitAnimal, type AnimalPose } from './models';
 
 export interface AnimalKid {
@@ -33,7 +34,30 @@ export interface Animal {
   blinkTimer: number;
   /** Apparition (0 → 1 : petit rebond d'échelle). */
   pop: number;
+  /** Nourri : suit l'enfant pendant ces secondes. */
+  follow: number;
+  /** Nourri : prêt à avoir un petit pendant ces secondes (avec un autre animal nourri). */
+  love: number;
+  /** Attente avant un nouveau petit (s). */
+  cooldown: number;
+  /** Âge (s) : un petit grandit jusqu'à GROW_SECONDS (adulte). */
+  age: number;
+  /** Animal sauvage (lapin, oiseau) : jamais sauvegardé, s'enfuit, disparaît au loin. */
+  wild: boolean;
 }
+
+/** Durée pendant laquelle un animal nourri suit l'enfant (s). */
+export const FOLLOW_SECONDS = 12;
+/** Durée pendant laquelle un animal nourri cherche un compagnon (s). */
+export const LOVE_SECONDS = 30;
+/** Attente des parents avant un nouveau petit (s). */
+export const BREED_COOLDOWN = 60;
+/** Un petit devient adulte en (s). */
+export const GROW_SECONDS = 240;
+/** Taille d'un petit à la naissance (fraction de l'adulte). */
+const BABY_SCALE = 0.5;
+/** Deux animaux nourris à moins de cette distance ont un petit. */
+const BREED_DIST = 5;
 
 /** Au-delà de cette distance de l'enfant, un animal est figé (rien ne tourne). */
 const SIM_DIST = 64;
@@ -60,15 +84,23 @@ export class AnimalSystem {
     if (this.batch && scene) scene.add(this.batch.mesh);
   }
 
+  /** Animaux de la ferme (sans les sauvages). */
   get count(): number {
-    return this.animals.length;
+    let n = 0;
+    for (const a of this.animals) if (!a.wild) n++;
+    return n;
   }
 
+  /** Lapins et oiseaux sauvages autour de l'enfant (false : aucun, ex. tests). */
+  wildEnabled = true;
+  private wildTimer = 2;
+
   /** Fait apparaître un animal (pieds en x, y, z). false si le monde est plein ou la place prise. */
-  spawn(kind: AnimalKind, x: number, y: number, z: number, yaw = this.rand() * Math.PI * 2): boolean {
-    if (this.animals.length >= MAX_ANIMALS) return false;
+  spawn(kind: AnimalKind, x: number, y: number, z: number, yaw = this.rand() * Math.PI * 2, age = GROW_SECONDS): boolean {
+    if (this.count >= MAX_ANIMALS) return false;
     const info = ANIMALS[kind];
-    if (overlapsSolid(this.world, x, y, z, info.radius, info.height)) return false;
+    const k0 = age >= GROW_SECONDS ? 1 : BABY_SCALE + (1 - BABY_SCALE) * (age / GROW_SECONDS);
+    if (overlapsSolid(this.world, x, y, z, info.radius * k0, info.height * k0)) return false;
     const body = makeBody(info.radius, info.height);
     body.x = x;
     body.y = y;
@@ -81,9 +113,45 @@ export class AnimalSystem {
       grazing: false,
       blinkTimer: 1 + this.rand() * 3,
       pop: 0,
+      follow: 0,
+      love: 0,
+      cooldown: 0,
+      age,
+      wild: false,
     });
+    this.applyScale(this.animals[this.animals.length - 1]);
     return true;
   }
+
+  /** Nourrir (POSER sur l'animal) : il suit l'enfant et cherche un compagnon. */
+  feed(i: number): Animal | null {
+    const a = this.animals[i];
+    if (!a || a.wild) return a ?? null;
+    a.follow = FOLLOW_SECONDS;
+    if (a.age >= GROW_SECONDS && a.cooldown <= 0) a.love = LOVE_SECONDS;
+    a.want = 0;
+    a.grazing = false;
+    return a;
+  }
+
+  isBaby(a: Animal): boolean {
+    return a.age < GROW_SECONDS;
+  }
+
+  /** Échelle d'un animal (petit : 0,5 → 1 en grandissant). */
+  scaleOf(a: Animal): number {
+    return a.age >= GROW_SECONDS ? 1 : BABY_SCALE + (1 - BABY_SCALE) * (a.age / GROW_SECONDS);
+  }
+
+  private applyScale(a: Animal): void {
+    const info = ANIMALS[a.kind];
+    const k = this.scaleOf(a);
+    a.body.r = info.radius * k;
+    a.body.h = info.height * k;
+  }
+
+  /** Appelé à chaque naissance (sons, cœurs…). */
+  onBirth?: (baby: Animal) => void;
 
   remove(i: number): Animal | null {
     if (i < 0 || i >= this.animals.length) return null;
@@ -106,21 +174,29 @@ export class AnimalSystem {
     return best;
   }
 
-  /** Sauvegarde : [sorte, x, y, z, yaw] (arrondis au centième). */
+  /** Sauvegarde : [sorte, x, y, z, yaw] (+ âge pour un petit), arrondis au centième. Sauvages exclus. */
   serialize(): SavedAnimal[] {
     const r = (v: number): number => Math.round(v * 100) / 100;
-    return this.animals.map((a) => [ANIMAL_KINDS.indexOf(a.kind), r(a.body.x), r(a.body.y), r(a.body.z), r(a.yaw)]);
+    return this.animals
+      .filter((a) => !a.wild)
+      .map((a): SavedAnimal => {
+        const base: SavedAnimal = [ANIMAL_KINDS.indexOf(a.kind as FarmKind), r(a.body.x), r(a.body.y), r(a.body.z), r(a.yaw)];
+        return a.age < GROW_SECONDS ? ([...base, Math.round(a.age)] as unknown as SavedAnimal) : base;
+      });
   }
 
   /** Remplace tous les animaux (chargement, nouveau monde : liste vide). */
   load(list: readonly SavedAnimal[]): void {
     this.animals.length = 0;
-    for (const [k, x, y, z, yaw] of list) {
+    this.wildTimer = 2;
+    for (const entry of list) {
+      const [k, x, y, z, yaw] = entry;
+      const age = entry.length > 5 ? Math.max(0, (entry as unknown as number[])[5]) : GROW_SECONDS;
       const kind = ANIMAL_KINDS[k];
       if (!kind) continue;
-      if (!this.spawn(kind, x, y, z, yaw)) {
+      if (!this.spawn(kind, x, y, z, yaw, age)) {
         // Place prise depuis (sauvegarde ancienne…) : on le pose un peu plus haut.
-        this.spawn(kind, x, this.freeY(x, y, z, ANIMALS[kind].radius, ANIMALS[kind].height), z, yaw);
+        this.spawn(kind, x, this.freeY(x, y, z, ANIMALS[kind].radius, ANIMALS[kind].height), z, yaw, age);
       }
       const a = this.animals[this.animals.length - 1];
       if (a) a.pop = 1;
@@ -159,7 +235,85 @@ export class AnimalSystem {
     for (const a of this.animals) {
       const b = a.body;
       if (Math.hypot(b.x - k.x, b.z - k.z) > SIM_DIST) continue;
+      a.follow = Math.max(0, a.follow - dt);
+      a.love = Math.max(0, a.love - dt);
+      a.cooldown = Math.max(0, a.cooldown - dt);
+      if (a.age < GROW_SECONDS) {
+        a.age = Math.min(GROW_SECONDS, a.age + dt);
+        this.applyScale(a);
+      }
       for (let s = 0; s < steps; s++) this.step(a, h, k);
+    }
+    this.breed();
+    if (this.wildEnabled) this.updateWild(dt, k);
+  }
+
+  /** Sauvages : quelques-uns autour de l'enfant (18 à 34 blocs), disparus au-delà de 56. */
+  private updateWild(dt: number, k: { x: number; y: number; z: number }): void {
+    for (let i = this.animals.length - 1; i >= 0; i--) {
+      const a = this.animals[i];
+      if (!a.wild) continue;
+      const far = Math.hypot(a.body.x - k.x, a.body.z - k.z) > 56;
+      // Oiseau envolé : il disparaît une fois haut dans le ciel.
+      if (far || a.body.y > this.world.sizeY + 4) this.animals.splice(i, 1);
+    }
+    this.wildTimer -= dt;
+    if (this.wildTimer > 0) return;
+    this.wildTimer = 4;
+    let wild = 0;
+    for (const a of this.animals) if (a.wild) wild++;
+    if (wild >= 4) return;
+    const ang = this.rand() * Math.PI * 2;
+    const d = 18 + this.rand() * 16;
+    const x = Math.floor(k.x + Math.sin(ang) * d) + 0.5;
+    const z = Math.floor(k.z + Math.cos(ang) * d) + 0.5;
+    if (x < 1 || z < 1 || x > this.world.sizeX - 1 || z > this.world.sizeZ - 1) return;
+    let y = this.world.sizeY - 1;
+    while (y > 0 && this.world.getBlock(x, y, z) === 0) y--;
+    if (this.world.getBlock(x, y, z) !== BlockId.Grass) return; // seulement sur l'herbe, à l'air libre
+    const kind = WILD_KINDS[Math.floor(this.rand() * WILD_KINDS.length)];
+    if (this.spawnRaw(kind, x, y + 1, z)) {
+      const a = this.animals[this.animals.length - 1];
+      a.wild = true;
+    }
+  }
+
+  private spawnRaw(kind: AnimalKind, x: number, y: number, z: number): boolean {
+    const info = ANIMALS[kind];
+    if (overlapsSolid(this.world, x, y, z, info.radius, info.height)) return false;
+    const body = makeBody(info.radius, info.height);
+    body.x = x;
+    body.y = y;
+    body.z = z;
+    this.animals.push({
+      kind, body, yaw: this.rand() * Math.PI * 2,
+      pose: { walk: 0, speed: 0, graze: 0, blink: false },
+      dirX: 0, dirZ: 0, want: 0, think: 1, grazing: false, blinkTimer: 2, pop: 0,
+      follow: 0, love: 0, cooldown: 0, age: GROW_SECONDS, wild: false,
+    });
+    return true;
+  }
+
+  /** Deux animaux de la même sorte, nourris, côte à côte : un petit naît entre eux. */
+  private breed(): void {
+    const n = this.animals.length;
+    for (let i = 0; i < n; i++) {
+      const a = this.animals[i];
+      if (a.love <= 0) continue;
+      for (let j = i + 1; j < n; j++) {
+        const c = this.animals[j];
+        if (c.love <= 0 || c.kind !== a.kind) continue;
+        if (Math.hypot(a.body.x - c.body.x, a.body.z - c.body.z) > BREED_DIST || Math.abs(a.body.y - c.body.y) > 1) continue;
+        a.love = c.love = 0;
+        a.cooldown = c.cooldown = BREED_COOLDOWN;
+        const x = (a.body.x + c.body.x) / 2;
+        const z = (a.body.z + c.body.z) / 2;
+        const y = Math.max(a.body.y, c.body.y);
+        if (this.spawn(a.kind, x, this.freeY(x, y, z, a.body.r * BABY_SCALE, a.body.h * BABY_SCALE), z, a.yaw, 0)) {
+          this.onBirth?.(this.animals[this.animals.length - 1]);
+        }
+        return; // un seul petit par image
+      }
     }
   }
 
@@ -193,11 +347,51 @@ export class AnimalSystem {
         a.think = 1.5 + this.rand() * 3.5;
       }
     }
+    // Nourri : il suit l'enfant (s'arrête à côté de lui).
+    if (a.follow > 0) {
+      const fx = k.x - b.x;
+      const fz = k.z - b.z;
+      const fd = Math.hypot(fx, fz);
+      a.grazing = false;
+      if (fd > 1.4 + info.radius * 2.4) {
+        a.dirX = fx / fd;
+        a.dirZ = fz / fd;
+        a.want = info.speed * 1.8;
+      } else a.want = 0;
+      a.think = Math.max(a.think, 0.5);
+    }
+    // Sauvage : le lapin détale, l'oiseau s'envole quand l'enfant approche.
+    if (a.wild) {
+      const ex = b.x - k.x;
+      const ez = b.z - k.z;
+      const ed = Math.hypot(ex, ez);
+      const scared = ed < (a.kind === 'bird' ? 6 : 5);
+      if (a.kind === 'bird' && (scared || a.follow < 0)) {
+        a.follow = -1; // envolé pour de bon
+        a.yaw = turnToward(a.yaw, Math.atan2(ex, ez), h * 6);
+        b.vx = Math.sin(a.yaw) * 4;
+        b.vz = Math.cos(a.yaw) * 4;
+        b.vy = 2.5;
+        b.x += b.vx * h;
+        b.y += b.vy * h;
+        b.z += b.vz * h;
+        a.pose.speed = 1;
+        a.pose.walk += h * 6;
+        return;
+      }
+      if (scared) {
+        a.dirX = ed > 0.01 ? ex / ed : 1;
+        a.dirZ = ed > 0.01 ? ez / ed : 0;
+        a.want = 3.2;
+        a.grazing = false;
+        a.think = 1;
+      }
+    }
     // Trop près de l'enfant : il s'écarte tranquillement.
     const kx = b.x - k.x;
     const kz = b.z - k.z;
     const kd = Math.hypot(kx, kz);
-    if (kd < SHY_DIST && Math.abs(k.y - b.y) < 1.5) {
+    if (kd < SHY_DIST && Math.abs(k.y - b.y) < 1.5 && a.follow <= 0) {
       a.dirX = kd > 0.01 ? kx / kd : 1;
       a.dirZ = kd > 0.01 ? kz / kd : 0;
       a.want = info.speed * 1.4;
@@ -222,6 +416,8 @@ export class AnimalSystem {
         a.dirZ = dirX * sgn;
       }
     }
+    // Lapin : avance par petits bonds.
+    if (a.kind === 'rabbit' && want > 0 && b.onGround && !wet) b.vy = 4.2;
     const acc = 1 - Math.exp(-h * 6);
     const sp = want * (wet ? 0.6 : 1);
     b.vx += (a.dirX * sp - b.vx) * acc;
@@ -265,7 +461,7 @@ export class AnimalSystem {
       const dx = b.x - cp.x;
       const dz = b.z - cp.z;
       if (dx * dx + dz * dz > dd) continue;
-      const s = a.pop < 1 ? 0.3 + 0.7 * easeOutBack(a.pop) : 1;
+      const s = (a.pop < 1 ? 0.3 + 0.7 * easeOutBack(a.pop) : 1) * this.scaleOf(a);
       bt.push().translate(b.x, b.y, b.z).rotY(a.yaw).scale(s, s, s);
       emitAnimal(bt, a.kind, a.pose);
       bt.pop();
