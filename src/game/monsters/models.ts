@@ -622,134 +622,13 @@ export function emitSword(b: BoxBatch, v: SwordVariant): void {
 }
 
 // ---------- Mannequin de l'enfant ----------
-export interface KidPose {
-  walk: number;
-  speed: number;
-  /** Coup d'épée 0..1 (0 = repos). */
-  swing: number;
-  /** Bras levés en l'air (rebond joyeux). */
-  cheer: number;
-  /** Épée tenue ; 0 = mains vides (vue 3e personne du jeu). */
-  sword: SwordVariant | 0;
-}
+// Le mannequin habillable (tenues, couleurs, cheveux, peau…) est dans src/game/look/look.ts ;
+// ses repères sont partagés ici.
 
-const SKIN = 0xffd3ad;
-const JEAN = 0x3f6fd8;
-const SHOE = 0x5a3a2a;
-const SHIRT = 0xffd23a;
-const HAIR = 0x7a4a2a;
 /** Hauteur des hanches de l'enfant debout (repère du modèle). */
 export const KID_HIP = 0.72;
-
-/** Corps (t-shirt jaune à bande rouge), tête, cheveux, visage souriant : repère debout. */
-function kidTorsoHead(b: BoxBatch): void {
-  b.box(-0.23, 0.72, -0.13, 0.23, 1.3, 0.13, W, SHIRT);
-  b.box(-0.235, 0.98, -0.135, 0.235, 1.06, 0.135, W, 0xff5a4a);
-  b.box(-0.2, 1.3, -0.2, 0.2, 1.7, 0.2, W, SKIN);
-  b.box(-0.22, 1.6, -0.22, 0.22, 1.76, 0.22, W, HAIR);
-  b.box(-0.22, 1.36, -0.22, 0.22, 1.6, -0.12, W, HAIR);
-  b.box(-0.12, 1.5, 0.2, -0.05, 1.58, 0.215, W, INK);
-  b.box(0.05, 1.5, 0.2, 0.12, 1.58, 0.215, W, INK);
-  b.box(-0.08, 1.4, 0.2, 0.08, 1.43, 0.215, W, 0xc0504a);
-  b.box(-0.1, 1.42, 0.2, -0.07, 1.45, 0.215, W, 0xc0504a);
-  b.box(0.07, 1.42, 0.2, 0.1, 1.45, 0.215, W, 0xc0504a);
-}
-
-/**
- * Bras (manche jaune + main) à l'épaule `side` (−1 gauche, +1 droite). Le repère de l'épaule
- * reste empilé (pour y accrocher l'épée) : pop() à la charge de l'appelant.
- */
-function kidArm(b: BoxBatch, side: number, rx: number, rz: number): void {
-  b.push().translate(side * 0.3, 1.26, 0).rotX(rx).rotZ(rz);
-  b.box(-0.07, -0.5, -0.07, 0.07, 0, 0.07, W, SHIRT);
-  b.box(-0.065, -0.56, -0.065, 0.065, -0.44, 0.065, W, SKIN);
-}
-
-/** Jambe (laine bleue « jean ») + chaussure, hanche à l'origine du repère courant. */
-function kidLeg(b: BoxBatch): void {
-  b.box(-0.09, -0.62, -0.09, 0.09, 0, 0.09, W, JEAN);
-  b.box(-0.1, -0.72, -0.11, 0.1, -0.62, 0.13, W, SHOE);
-}
-
-export function emitKid(b: BoxBatch, p: KidPose): void {
-  const sw = Math.sin(p.walk) * p.speed;
-  for (let s = -1; s <= 1; s += 2) {
-    b.push().translate(s * 0.11, KID_HIP, 0).rotX(s * sw * 0.7);
-    kidLeg(b);
-    b.pop();
-  }
-  kidTorsoHead(b);
-  // Bras gauche (balancé), bras droit (épée).
-  kidArm(b, -1, -sw * 0.7, -p.cheer * 2.6);
-  b.pop();
-  const swingA = -0.5 - p.swing * 1.9;
-  kidArm(b, 1, p.cheer > 0 ? 0 : swingA + sw * 0.3, p.cheer * 2.6);
-  if (p.cheer <= 0 && p.sword) {
-    // Épée tenue dans la main, lame vers l'avant.
-    b.push().translate(0, -0.5, 0.02).rotX(Math.PI / 2).scale(0.55, 0.55, 0.55);
-    emitSword(b, p.sword);
-    b.pop();
-  }
-  b.pop();
-}
-
-/**
- * Enfant ASSIS (même modèle) : origine au sol sous les hanches, avant = +Z. Hanches à `seatH`
- * (dessus de l'assise), cuisses à l'horizontale, tibias à la verticale (jambes pliées à 90°),
- * mains posées sur les genoux. `t` (s) : petit balancement des pieds et respiration.
- */
-export function emitKidSitting(b: BoxBatch, seatH: number, t: number): void {
-  const thigh = 0.36;
-  for (let s = -1; s <= 1; s += 2) {
-    b.push().translate(s * 0.11, seatH, 0);
-    // Cuisse vers l'avant (+Z), posée sur l'assise.
-    b.box(-0.09, 0, -0.09, 0.09, 0.18, thigh, W, JEAN);
-    // Tibia + chaussure pendant depuis le genou, qui se balance doucement.
-    b.translate(0, 0.16, thigh - 0.09).rotX(Math.sin(t * 2.2 + (s > 0 ? 0 : 1.6)) * 0.12);
-    b.box(-0.09, -0.56, -0.09, 0.09, 0, 0.09, W, JEAN);
-    b.box(-0.1, -0.66, -0.11, 0.1, -0.56, 0.13, W, SHOE);
-    b.pop();
-  }
-  const breath = Math.sin(t * 1.8) * 0.008;
-  b.push().translate(0, seatH - KID_HIP + breath, 0);
-  kidTorsoHead(b);
-  // Bras vers l'avant, un peu rentrés : mains sur les genoux.
-  for (let s = -1; s <= 1; s += 2) {
-    kidArm(b, s, -0.62, s * -0.12);
-    b.pop();
-  }
-  b.pop();
-}
-
-/** Couché : corps relevé côté tête (rad) ; la tête repose sur l'oreiller. */
-const LIE_TILT = 0.06;
 /** Couché : distance (le long du corps) du centre de la tête aux pieds. */
 export const KID_LYING_LENGTH = 1.5;
-
-/**
- * Enfant COUCHÉ sur le dos (même modèle) : origine = centre de la tête, visage vers le haut
- * (+Y), pieds vers l'avant (+Z), bras le long du corps. `t` (s) : respiration lente.
- */
-export function emitKidLying(b: BoxBatch, t: number): void {
-  // Le repère debout est basculé : rotX(−π/2) envoie la tête (+Y) vers −Z et le visage (+Z)
-  // vers +Y. Pivot aux pieds, placés à KID_LYING_LENGTH devant la tête.
-  const c = Math.cos(LIE_TILT), sn = Math.sin(LIE_TILT);
-  b.push().translate(0, -KID_LYING_LENGTH * sn, KID_LYING_LENGTH * c).rotX(-Math.PI / 2 + LIE_TILT);
-  for (let s = -1; s <= 1; s += 2) {
-    b.push().translate(s * 0.11, KID_HIP, 0);
-    kidLeg(b);
-    b.pop();
-  }
-  // Respiration : la poitrine se soulève à peine.
-  b.push().scale(1, 1, 1 + Math.sin(t * 1.4) * 0.03);
-  kidTorsoHead(b);
-  b.pop();
-  for (let s = -1; s <= 1; s += 2) {
-    kidArm(b, s, 0, s * 0.06);
-    b.pop();
-  }
-  b.pop();
-}
 
 // ---------- Fleur (icône « sans monstres ») ----------
 export function emitFlower(b: BoxBatch): void {

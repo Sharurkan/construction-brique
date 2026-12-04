@@ -11,7 +11,12 @@
 import * as THREE from 'three';
 import type { World } from '../../src/engine';
 import { FX_NORMAL, FX_UNLIT, type BoxBatch } from '../../src/game/monsters/box-batch';
-import { MONSTERS, emitKid, emitMonster, makePose, type MonsterKind, type MonsterPose, type SwordVariant } from '../../src/game/monsters/models';
+import { MONSTERS, emitMonster, makePose, type MonsterKind, type MonsterPose, type SwordVariant } from '../../src/game/monsters/models';
+import { dress, emitLookStanding } from '../../src/game/look/look';
+import { loadLook } from '../../src/game/look/store';
+
+/** L'enfant porte la tenue choisie dans le jeu (localStorage « cb-look »), relue au chargement. */
+const KID_LOOK = dress(loadLook());
 import { FLOOR, INSIDE, KID_HOME, LAVA_CELLS, LAVA_CENTER, LAVA_TOP, SPAWNS, isLava } from './scene';
 import { play } from './sound';
 
@@ -673,7 +678,7 @@ export class Sim {
     const k = this.kid;
     if (showKid) {
       b.push().translate(k.body.pos.x, k.body.pos.y, k.body.pos.z).rotY(k.yaw);
-      emitKid(b, { walk: k.walk, speed: k.speed, swing: swingCurve(k.swingT), cheer: k.cheer, sword: this.sword });
+      emitLookStanding(b, KID_LOOK, { walk: k.walk, speed: k.speed, swing: swingCurve(k.swingT), cheer: k.cheer, sword: this.sword }, performance.now() / 1000);
       b.pop();
     }
     for (const p of this.particles) {

@@ -1,17 +1,19 @@
 /**
- * Vue 3e personne quand l'enfant est assis ou couché : on le voit (le mannequin en pavés du mode
- * monstres, mains vides) sur son siège, la caméra tourne autour de lui (glisser), se rapproche
- * si un mur la gêne, et revient en douceur à la 1re personne quand il se relève.
+ * Vue 3e personne quand l'enfant est assis ou couché : on le voit (le mannequin en pavés, habillé
+ * de la tenue choisie sur l'écran d'accueil : look/look.ts) sur son siège, la caméra tourne
+ * autour de lui (glisser), se rapproche si un mur la gêne, et revient en douceur à la 1re personne
+ * quand il se relève.
  *
  * Rien n'existe tant qu'on ne s'est jamais assis : le petit lot de pavés (1 InstancedMesh, 1 appel
  * de dessin) est créé au premier siège. Debout, après la transition de sortie, update() ne fait
- * rien (aucun coût). Aucune allocation par image.
+ * rien (aucun coût). La tenue est « habillée » une fois par changement (setLook) : les membres ne
+ * sont pas recalculés à chaque image.
  */
 import * as THREE from 'three';
 import type { TextureAtlas } from '../engine';
 import { furnitureDef } from '../engine/furniture';
 import { BoxBatch } from './monsters/box-batch';
-import { emitKid, emitKidLying, emitKidSitting, type KidPose } from './monsters/models';
+import { defaultLook, dress, emitLookLying, emitLookSitting, emitLookStanding, type DressedLook, type Look, type StandPose } from './look/look';
 import {
   ORBIT_DISTANCE,
   applyOrbitLook,
@@ -28,8 +30,11 @@ import {
 
 /** Durée des transitions 1re ↔ 3e personne (s). */
 export const THIRD_PERSON_TRANSITION = 0.35;
-/** Pavés du mannequin (≈ 20) : marge. */
-const CAPACITY = 40;
+/**
+ * Pavés du mannequin habillé : la tenue la plus lourde + moustache + lunettes, dans toutes les
+ * poses, tient dedans (garanti par thirdPerson.test.ts).
+ */
+export const THIRD_PERSON_CAPACITY = 96;
 
 export interface ThirdPersonWorld {
   isSolid(x: number, y: number, z: number): boolean;
@@ -44,7 +49,7 @@ export interface ThirdPersonSeat extends OrbitSeat {
   cz: number;
 }
 
-const STANDING_KID: KidPose = { walk: 0, speed: 0, swing: 0, cheer: 0, sword: 0 };
+const STANDING_KID: StandPose = { walk: 0, speed: 0, cheer: 0 };
 
 export class ThirdPersonView {
   /** Angle de l'orbite (yaw du regard de la caméra, pitch > 0 = au-dessus). */
@@ -52,6 +57,8 @@ export class ThirdPersonView {
   /** Distance actuelle caméra ↔ enfant (après anti-murs). */
   distance = ORBIT_DISTANCE;
   private batch: BoxBatch | null = null;
+  /** Tenue choisie, habillée une fois (refaite par setLook). */
+  private dressed: DressedLook;
   /** Transition 0 (1re personne) → 1 (3e personne). */
   private t = 0;
   private seated = false;
@@ -70,7 +77,20 @@ export class ThirdPersonView {
     private readonly scene: THREE.Scene,
     private readonly atlas: TextureAtlas,
     private readonly world: ThirdPersonWorld,
-  ) {}
+    look: Look = defaultLook(),
+  ) {
+    this.dressed = dress(look);
+  }
+
+  /** Nouvelle tenue (panneau « tenue ») : le mannequin est rhabillé, visible dès l'image suivante. */
+  setLook(look: Look): void {
+    this.dressed = dress(look);
+  }
+
+  /** Tenue portée par le mannequin. */
+  get look(): Readonly<Look> {
+    return this.dressed.look;
+  }
 
   /** Caméra (au moins en partie) en 3e personne : croix, surlignage et épée masqués. */
   get active(): boolean {
@@ -146,7 +166,7 @@ export class ThirdPersonView {
     orbitTarget(seat, this.target);
     this.distance = freeOrbitDistance(this.blocked, this.target, this.orbit.yaw, this.orbit.pitch, ORBIT_DISTANCE);
     if (!this.batch) {
-      this.batch = new BoxBatch(this.atlas, CAPACITY);
+      this.batch = new BoxBatch(this.atlas, THIRD_PERSON_CAPACITY);
       this.batch.mesh.name = 'enfant-3e-personne';
       this.scene.add(this.batch.mesh);
     }
@@ -165,14 +185,14 @@ export class ThirdPersonView {
       b.push().translate(seat.x, seat.y, seat.z).rotY(seat.yaw + Math.PI);
       if (this.kid.lying) {
         b.translate(0, this.kid.height, 0);
-        emitKidLying(b, this.time);
+        emitLookLying(b, this.dressed, this.time);
       } else {
-        emitKidSitting(b, this.kid.height, this.time);
+        emitLookSitting(b, this.dressed, this.kid.height, this.time);
       }
       b.pop();
     } else {
       b.push().translate(stand.x, stand.y, stand.z).rotY(standYaw + Math.PI);
-      emitKid(b, STANDING_KID);
+      emitLookStanding(b, this.dressed, STANDING_KID, this.time);
       b.pop();
     }
     b.end(this.time);

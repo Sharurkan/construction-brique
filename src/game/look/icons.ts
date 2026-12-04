@@ -97,4 +97,14 @@ export const DICE_ICON = svg(
 
 export const HOME_ICON = svg(`<path d="M8 30 L32 8 L56 30" fill="none" stroke-width="5"/><path d="M14 28 V56 H50 V28" fill="#ffd84a"/><rect x="27" y="38" width="10" height="18" fill="#8a5a3a"/>`);
 
+/** Coche « c'est bon » (fermer le panneau en gardant le choix). */
+export const CHECK_ICON = `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><path d="M12 34 L26 48 L52 16" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+/** Petit bonhomme (bouton « tenue » de l'accueil tant que le portrait 3D n'est pas prêt). */
+export const KID_ICON = svg(
+  `<rect x="22" y="6" width="20" height="18" rx="3" fill="#ffd3ad"/><rect x="21" y="4" width="22" height="7" fill="#7a4a2a"/>` +
+    `<rect x="18" y="26" width="28" height="18" fill="#f6f4ee"/><rect x="22" y="34" width="20" height="12" fill="#7fb6ea"/>` +
+    `<rect x="22" y="46" width="8" height="12" fill="#7fb6ea"/><rect x="34" y="46" width="8" height="12" fill="#7fb6ea"/>`,
+);
+
 export const PLAY_ICON = `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><path d="M18 10 L54 32 L18 54 Z" fill="#fff" stroke="#fff" stroke-width="6" stroke-linejoin="round"/></svg>`;
