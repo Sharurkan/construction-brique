@@ -398,6 +398,12 @@ export async function startGame(app: HTMLElement): Promise<void> {
     }
     return true;
   };
+  /** FRAPPER : assis / couché (épée masquée), il relève l'enfant comme CASSER et POSER. */
+  const strikeOrStand = (): void => {
+    if (player.seat) player.standUp(world);
+    else monsters?.strike();
+  };
+
 
   const actions: GameActions = {
     breakBlock(repeat) {
@@ -490,7 +496,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
     onSecondary: () => actions.placeBlock(),
     onSlot: (i) => hud?.selectIndex(i),
     onScroll: (d) => hud?.selectRelative(d),
-    onStrike: () => monsters?.strike(),
+    onStrike: () => strikeOrStand(),
     onToggleFly: () => {
       player.toggleFly();
       setFlyingUi();
@@ -566,7 +572,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
       sound.unlock();
     },
     onButtonPress: buttonClick,
-    onStrike: () => monsters?.strike(),
+    onStrike: () => strikeOrStand(),
   });
   // Vignettes de la palette (mini-cubes avec les vraies tuiles) ; le HUD les reprend aussi
   // sur la pastille du bouton POSER.
