@@ -13,6 +13,8 @@ import {
   hazardAhead,
   inSwordCone,
   isSpawnGround,
+  isNaturalGround,
+  isOutdoors,
   lavaBounce,
   lavaUnderFeet,
   makeBody,
@@ -209,6 +211,42 @@ describe('apparition des monstres', () => {
     expect(isSpawnGround(BlockId.Leaves)).toBe(false);
     expect(isSpawnGround(BlockId.Table)).toBe(false);
     expect(isSpawnGround(BlockId.Air)).toBe(false);
+  });
+
+  it('jamais dans un bâtiment : ni sur un toit, ni dans une cour fermée ; porte ouverte = dehors', () => {
+    const w = new World(64, 16, 64);
+    for (let x = 0; x < 64; x++) for (let z = 0; z < 64; z++) {
+      w.setBlock(x, 0, z, BlockId.Stone);
+      w.setBlock(x, 1, z, BlockId.Grass);
+    }
+    // Cour fermée 16 × 16 (murs de briques de 3 de haut, sans toit), herbe dedans.
+    for (let i = 20; i <= 37; i++) for (let y = 2; y <= 4; y++) {
+      w.setBlock(i, y, 20, BlockId.Brick);
+      w.setBlock(i, y, 37, BlockId.Brick);
+      w.setBlock(20, y, i, BlockId.Brick);
+      w.setBlock(37, y, i, BlockId.Brick);
+    }
+    expect(isOutdoors(w, 28, 2, 28)).toBe(false);
+    expect(isOutdoors(w, 5, 2, 5)).toBe(true);
+    // Un trou dans le mur : la cour communique avec dehors.
+    w.setBlock(28, 2, 20, BlockId.Air);
+    w.setBlock(28, 3, 20, BlockId.Air);
+    expect(isOutdoors(w, 28, 2, 28)).toBe(true);
+    // Toit en planches : jamais un sol d'apparition.
+    expect(isNaturalGround(BlockId.Planks)).toBe(false);
+    expect(isNaturalGround(BlockId.Brick)).toBe(false);
+    expect(isNaturalGround(BlockId.Grass)).toBe(true);
+    // Apparitions : jamais dans la cour refermée, jamais sur les murs.
+    w.setBlock(28, 2, 20, BlockId.Brick);
+    w.setBlock(28, 3, 20, BlockId.Brick);
+    const out = { x: 0, y: 0, z: 0 };
+    const r = rng(11);
+    for (let i = 0; i < 300; i++) {
+      if (!findMonsterSpawn(w, 28.5, 28.5, r() * 6.28, r, out)) continue;
+      const inside = out.x > 20 && out.x < 37 && out.z > 20 && out.z < 37;
+      expect(inside).toBe(false);
+      expect(out.y).toBe(2);
+    }
   });
 
   it('monde plein : aucune case (false, sans planter)', () => {

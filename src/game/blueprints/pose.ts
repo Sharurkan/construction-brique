@@ -58,7 +58,8 @@ export function checkPlacement(world: World, bp: Blueprint, p: Placement, feet: 
 export function aimBlueprint(world: World, bp: Blueprint, userRot: number, feet: Feet, yaw: number): Aim {
   const rot = aimRot(yaw, userRot);
   const depth = userRot & 1 ? bp.sx : bp.sz;
-  const dist = depth / 2 + 3 + Math.max(bp.sx, bp.sz) * 0.25;
+  // Assez loin pour voir le bâtiment en entier (demande de l'utilisateur : « un peu plus loin »).
+  const dist = depth / 2 + 6 + Math.max(bp.sx, bp.sz) * 0.35;
   const p = fitPlacement(world, bp, rot, feet.x - Math.sin(yaw) * dist, feet.z - Math.cos(yaw) * dist);
   return checkPlacement(world, bp, p, feet);
 }

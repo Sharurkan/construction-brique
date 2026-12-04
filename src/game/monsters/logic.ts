@@ -210,6 +210,62 @@ export function isSpawnGround(id: number): boolean {
 }
 
 /**
+ * Sol « naturel » (terrain) : seul endroit où un monstre apparaît. Un toit, un plancher, un
+ * rempart ou une cour pavée sont construits : un monstre n'apparaît jamais dans ou sur une maison
+ * (il peut seulement y entrer en marchant, par une porte ouverte ou un trou).
+ */
+export function isNaturalGround(id: number): boolean {
+  return id === BlockId.Grass || id === BlockId.Dirt || id === BlockId.Sand;
+}
+
+/**
+ * Surface (en cases) qu'il faut pouvoir parcourir à pied pour être « dehors ». Plus grande que la
+ * cour du château (≈ 16 × 16) avec ses tours, bien plus petite qu'une prairie.
+ */
+export const OUTDOOR_AREA = 450;
+
+/**
+ * La case (cx, fy, cz) (pieds) est-elle « dehors » ? Parcours en largeur à hauteur des pieds
+ * (marches de ±1 permises) par les cases où un corps de 2 blocs passe (portes fermées et murs
+ * bloquent, porte ouverte et trou laissent passer) : dehors si au moins OUTDOOR_AREA cases sont
+ * atteignables. Une pièce ou une cour fermée n'y arrive pas.
+ */
+export function isOutdoors(w: BlockWorld, cx: number, fy: number, cz: number): boolean {
+  const sx = w.sizeX;
+  const sz = w.sizeZ;
+  const seen = new Set<number>();
+  const qx: number[] = [cx];
+  const qy: number[] = [fy];
+  const qz: number[] = [cz];
+  seen.add(cx + sx * cz);
+  const free = (x: number, y: number, z: number): boolean =>
+    !w.isSolid(x, y, z) && !w.isSolid(x, y + 1, z) && w.getBlock(x, y, z) !== BlockId.Lava;
+  for (let i = 0; i < qx.length; i++) {
+    if (qx.length >= OUTDOOR_AREA) return true;
+    const x = qx[i];
+    const y = qy[i];
+    const z = qz[i];
+    for (let d = 0; d < 4; d++) {
+      const nx = x + (d === 0 ? 1 : d === 1 ? -1 : 0);
+      const nz = z + (d === 2 ? 1 : d === 3 ? -1 : 0);
+      if (nx < 0 || nz < 0 || nx >= sx || nz >= sz) continue;
+      const k = nx + sx * nz;
+      if (seen.has(k)) continue;
+      let ny = -1;
+      if (free(nx, y, nz)) ny = y;
+      else if (free(nx, y + 1, nz) && !w.isSolid(x, y + 2, z)) ny = y + 1; // marche montante
+      if (ny < 0) continue;
+      while (ny > 1 && !w.isSolid(nx, ny - 1, nz) && ny > y - 1) ny--; // marche descendante (1 max)
+      seen.add(k);
+      qx.push(nx);
+      qy.push(ny);
+      qz.push(nz);
+    }
+  }
+  return qx.length >= OUTDOOR_AREA;
+}
+
+/**
  * Cherche une case d'apparition pour un monstre (rayon `r`, hauteur `h`) à SPAWN_MIN_DIST –
  * SPAWN_MAX_DIST blocs de l'enfant (px, pz), sur la surface (premier bloc non vide en partant du
  * haut : jamais dans une grotte ni sous un arbre), sur un sol qui convient, avec la place
@@ -241,9 +297,11 @@ export function findMonsterSpawn(
     let y = w.sizeY - 1;
     while (y >= 0 && w.getBlock(cx, y, cz) === BlockId.Air) y--;
     if (y < 0 || !isSpawnGround(w.getBlock(cx, y, cz))) continue;
+    if (!isNaturalGround(w.getBlock(cx, y, cz))) continue; // jamais sur un toit, un rempart, un plancher
     const x = cx + 0.5;
     const z = cz + 0.5;
     if (overlapsSolid(w, x, y + 1, z, r, h)) continue;
+    if (!isOutdoors(w, cx, y + 1, cz)) continue; // jamais dans une cour fermée ou une pièce sans toit
     out.x = x;
     out.y = y + 1;
     out.z = z;
