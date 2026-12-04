@@ -110,6 +110,9 @@ const STEP_INTERVAL = 0.45;
 const SPLASH_COOLDOWN_MS = 1000;
 /** Vérification « le joueur a bougé » pour la sauvegarde. */
 const MOVE_SAVE_INTERVAL = 5;
+/** À cheval : vitesse de marche multipliée, yeux plus haut. */
+const RIDE_SPEED = 2;
+const RIDE_EYE_LIFT = 0.6;
 
 function randomSeed(): number {
   return (Math.random() * 0x7fffffff) | 0;
@@ -544,6 +547,21 @@ export async function startGame(app: HTMLElement): Promise<void> {
       const hit = target();
       // Un animal visé (plus près que le bloc) : on le nourrit (cœurs ; il suit l'enfant).
       const fed = repeat ? -1 : animals.pick(lookRay.origin, lookRay.dir, hit ? hit.distance : REACH);
+      if (fed >= 0 && animals.canRide(animals.animals[fed])) {
+        // Cheval adulte : on monte dessus (le bouton « Descendre » apparaît).
+        const h = animals.animals[fed];
+        const p = player.state.position;
+        if (player.fitsAt(world, h.body.x, h.body.y, h.body.z)) player.teleport({ x: h.body.x, y: h.body.y, z: h.body.z });
+        player.state.yaw = h.yaw + Math.PI;
+        animals.mount(fed);
+        // Le cheval vient sous l'enfant s'il ne pouvait pas se mettre à sa place.
+        h.body.x = p.x;
+        h.body.y = p.y;
+        h.body.z = p.z;
+        fx('place', { blockId: BlockId.WoolWhite, rate: ANIMALS.horse.pitch, volume: 0.8 });
+        syncRiding();
+        return;
+      }
       if (fed >= 0) {
         const a = animals.feed(fed)!;
         hearts(a.body.x, a.body.y + a.body.h, a.body.z);
@@ -777,6 +795,31 @@ export async function startGame(app: HTMLElement): Promise<void> {
   const cowIcon = animalIcons.get(ANIMAL_IDS[0]);
   if (cowIcon) hud.setTabIcon('animals', cowIcon);
 
+  // ---------- Cheval monté ----------
+  const dismountBtn = document.createElement('button');
+  dismountBtn.className = 'cb-dismount';
+  dismountBtn.type = 'button';
+  dismountBtn.textContent = '🐴 Descendre';
+  dismountBtn.setAttribute('aria-label', 'Descendre du cheval');
+  dismountBtn.hidden = true;
+  dismountBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  dismountBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!animals.riding) return;
+    animals.dismount();
+    fx('select', { rate: 0.8, volume: 0.6 });
+    syncRiding();
+  });
+  document.body.appendChild(dismountBtn);
+  /** Accorde le joueur et le bouton à l'état « à cheval » (descend tout seul en vol ou assis). */
+  function syncRiding(): void {
+    if (animals.riding && (player.flying || player.seat)) animals.dismount();
+    const riding = !!animals.riding;
+    player.speedFactor = riding ? RIDE_SPEED : 1;
+    player.eyeLift = riding ? RIDE_EYE_LIFT : 0;
+    if (dismountBtn.hidden === riding) dismountBtn.hidden = !riding;
+  }
+
   // ---------- Carte (petite carte, grande carte, aller à la maison / à un drapeau) ----------
   /** Point libre (pieds et tête hors des blocs pleins) en montant à partir de `t`. */
   const freeSpot = (t: { x: number; y: number; z: number }): { x: number; y: number; z: number } => {
@@ -980,6 +1023,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
     }
 
     // Monstres (mode monstres seulement) : simulation puis pavés à dessiner.
+    syncRiding();
     if (!homeVisible) {
       animals.update(dt);
       crops.update(dt);

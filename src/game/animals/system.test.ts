@@ -15,10 +15,14 @@ const kidAt = (x: number, y: number, z: number) => ({ state: { position: { x, y,
 
 describe('animaux : numéros de palette', () => {
   it('numéros virtuels hors des blocs, une sorte par numéro', () => {
-    expect(ANIMAL_IDS).toEqual([200, 201, 202, 203]);
+    expect(ANIMAL_IDS).toEqual([200, 201, 202, 203, 204, 205, 206]);
     expect(isAnimalId(199)).toBe(false);
     expect(animalKindOf(200)).toBe('cow');
     expect(animalKindOf(203)).toBe('pig');
+    expect(animalKindOf(204)).toBe('dog');
+    expect(animalKindOf(205)).toBe('cat');
+    expect(animalKindOf(206)).toBe('horse');
+    expect(isAnimalId(207)).toBe(false);
   });
   it('validation de la sauvegarde : entrées invalides ignorées', () => {
     expect(validateAnimals(null)).toEqual([]);
@@ -140,5 +144,83 @@ describe('animaux : nourrir, petits, sauvages', () => {
     expect(wild.length).toBeLessThanOrEqual(4);
     expect(s.count).toBe(0);
     expect(s.serialize()).toEqual([]);
+  });
+});
+
+describe('animaux de compagnie', () => {
+  it('le chien suit l\'enfant et s\'assoit à côté de lui', () => {
+    const w = field();
+    const kid = { state: { position: { x: 4, y: 5, z: 4 }, yaw: 0 }, flying: false };
+    const s = new AnimalSystem(w, kid, undefined, undefined, mulberry32(3));
+    s.wildEnabled = false;
+    s.spawn('dog', 12, 5, 12);
+    for (let i = 0; i < 60 * 8; i++) s.update(1 / 60);
+    const d = s.animals[0];
+    expect(Math.hypot(d.body.x - 4, d.body.z - 4)).toBeLessThan(2.6);
+    // L'enfant part : le chien le suit.
+    kid.state.position.x = 24;
+    kid.state.position.z = 20;
+    for (let i = 0; i < 60 * 10; i++) s.update(1 / 60);
+    expect(Math.hypot(d.body.x - 24, d.body.z - 20)).toBeLessThan(2.6);
+    expect(d.pose.graze).toBeGreaterThan(0.5); // assis
+  });
+
+  it('le chat rejoint l\'enfant téléporté loin, mais pas pendant le vol', () => {
+    const w = new World(96, 16, 96);
+    for (let y = 0; y <= 4; y++) for (let z = 0; z < 96; z++) for (let x = 0; x < 96; x++) w.setBlockRaw(x, y, z, y === 4 ? BlockId.Grass : BlockId.Dirt);
+    const kid = { state: { position: { x: 8, y: 5, z: 8 }, yaw: 0 }, flying: true };
+    const s = new AnimalSystem(w, kid, undefined, undefined, mulberry32(5));
+    s.wildEnabled = false;
+    s.spawn('cat', 10, 5, 10);
+    kid.state.position.x = 80;
+    kid.state.position.z = 80;
+    for (let i = 0; i < 30; i++) s.update(1 / 60);
+    expect(s.animals[0].body.x).toBeLessThan(20); // en vol : il attend
+    kid.flying = false;
+    s.update(1 / 60);
+    const c = s.animals[0];
+    expect(Math.hypot(c.body.x - 80, c.body.z - 80)).toBeLessThan(2.5);
+    expect(c.body.y).toBe(5);
+  });
+
+  it('sauvegarde : chien, chat et cheval gardent leur sorte', () => {
+    const w = field();
+    const s = new AnimalSystem(w, kidAt(2, 5, 2), undefined, undefined, mulberry32(1));
+    s.spawn('dog', 10, 5, 10, 0);
+    s.spawn('cat', 14, 5, 10, 0);
+    s.spawn('horse', 20, 5, 20, 0);
+    const saved = s.serialize();
+    expect(saved.map((a) => a[0])).toEqual([4, 5, 6]);
+    s.load(validateAnimals(saved));
+    expect(s.animals.map((a) => a.kind)).toEqual(['dog', 'cat', 'horse']);
+  });
+});
+
+describe('cheval', () => {
+  it('on monte sur un cheval adulte : il suit l\'enfant, tourné comme lui, et n\'est plus visé', () => {
+    const w = field();
+    const kid = { state: { position: { x: 10, y: 5, z: 10 }, yaw: 0.5 }, velocity: { x: 0, z: 0 } };
+    const s = new AnimalSystem(w, kid, undefined, undefined, mulberry32(2));
+    s.wildEnabled = false;
+    s.spawn('horse', 10, 5, 10, 0);
+    s.spawn('horse', 14, 5, 10, 0, 0); // poulain
+    expect(s.canRide(s.animals[1])).toBe(false);
+    expect(s.mount(1)).toBeNull();
+    expect(s.mount(0)).toBe(s.animals[0]);
+    kid.state.position.x = 18;
+    kid.velocity.x = 8;
+    s.update(1 / 60);
+    const h = s.animals[0];
+    expect(h.body.x).toBe(18);
+    expect(h.yaw).toBeCloseTo(0.5 + Math.PI);
+    expect(h.pose.speed).toBe(1);
+    // Le rayon part de l'intérieur du cheval monté : il ne le touche pas.
+    expect(s.pick({ x: 18, y: 6.6, z: 10 }, { x: 0, y: -1, z: 0 }, 5)).toBe(-1);
+    expect(s.serialize()[0][1]).toBe(18);
+    s.dismount();
+    expect(s.riding).toBeNull();
+    s.mount(0);
+    s.remove(0);
+    expect(s.riding).toBeNull();
   });
 });

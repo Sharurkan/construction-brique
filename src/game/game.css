@@ -237,3 +237,24 @@
 .cb-map-buttons svg { width: 56%; height: 56%; }
 .cb-map-home { --c: var(--cb-orange, #ff9a1f); }
 .cb-map-close { --c: var(--cb-red, #ff4f5a); }
+
+/* ---------- À cheval : bouton « Descendre » (en haut, au milieu) ---------- */
+.cb-dismount {
+  position: fixed;
+  z-index: 11;
+  top: calc(var(--cb-margin, 16px) + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  min-height: var(--cb-small, 64px);
+  padding: 0 22px;
+  border: 4px solid rgba(255, 255, 255, 0.9);
+  border-radius: 20px;
+  background: #8a5a36;
+  color: #fff;
+  font: 700 22px/1 system-ui, sans-serif;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.cb-dismount[hidden] { display: none; }
+.cb-dismount:active { transform: translateX(-50%) translateY(2px); }
