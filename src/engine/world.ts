@@ -327,9 +327,13 @@ export class World implements VoxelWorld {
     return raycastVoxels(this.rawGet, this.sizeX, this.sizeY, this.sizeZ, origin, dir, maxDist, undefined, this.eyeIgnore(origin));
   }
 
-  /** Comme raycast(), sans allocation : remplit et renvoie `out` (ou `null` si rien n'est touché). */
-  raycastInto(origin: Vec3Like, dir: Vec3Like, maxDist: number, out: RaycastHit): RaycastHit | null {
-    return raycastVoxels(this.rawGet, this.sizeX, this.sizeY, this.sizeZ, origin, dir, maxDist, out, this.eyeIgnore(origin));
+  /**
+   * Comme raycast(), sans allocation : remplit et renvoie `out` (ou `null` si rien n'est touché).
+   * `ignore` (optionnel) : id traversé tant que le rayon n'a pas rencontré d'air, à la place de
+   * l'eau autour de l'œil (ex. le lit dans lequel l'enfant est couché, l'œil dans sa case).
+   */
+  raycastInto(origin: Vec3Like, dir: Vec3Like, maxDist: number, out: RaycastHit, ignore?: number): RaycastHit | null {
+    return raycastVoxels(this.rawGet, this.sizeX, this.sizeY, this.sizeZ, origin, dir, maxDist, out, ignore ?? this.eyeIgnore(origin));
   }
 
   /** Lecture sans contrôle (coordonnées dans le volume), créée une fois pour le raycast. */
