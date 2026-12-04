@@ -22,7 +22,7 @@ export const ORBIT_PITCH_MAX = 1.35;
 /** Angle de départ : assis, 3/4 de face un peu au-dessus ; couché, plus en hauteur. */
 export const ORBIT_SIT_PITCH = 0.32;
 export const ORBIT_LIE_PITCH = 0.95;
-const ORBIT_SIT_SIDE = 0.6;
+const ORBIT_SIT_SIDE = 0.45;
 const ORBIT_LIE_SIDE = 0.55;
 /** Demi-taille du « cube » gardé libre autour de la caméra (plan proche, pas de bord de bloc collé). */
 export const ORBIT_CAMERA_RADIUS = 0.2;
