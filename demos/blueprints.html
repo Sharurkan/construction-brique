@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Démo Plans (bâtiments tout faits) – Construction Brique</title>
+    <style>
+      @font-face { font-family: 'Andika'; src: url('/construction-brique/assets/fonts/Andika-Bold.woff2') format('woff2'); font-weight: 700; }
+      @font-face { font-family: 'Andika'; src: url('/construction-brique/assets/fonts/Andika-Regular.woff2') format('woff2'); font-weight: 400; }
+      :root { --ink: #1d2b3a; --ok: #2f9e44; --bad: #d9480f; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #7ec8ff; touch-action: none;
+        user-select: none; -webkit-user-select: none; font-family: 'Andika', system-ui, sans-serif; color: var(--ink); }
+      #stage { position: fixed; inset: 0; }
+      canvas { display: block; }
+      button { font-family: inherit; cursor: pointer; }
+      .hidden { display: none !important; }
+
+      #top { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; z-index: 5; }
+      .tool { font-size: 15px; font-weight: 700; padding: 8px 12px; border-radius: 12px; border: 0; background: #fff; color: var(--ink);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); white-space: nowrap; min-height: 40px; }
+      .tool.on { background: #ffd84a; }
+      .tool:disabled { opacity: 0.45; cursor: default; }
+
+      #plans { position: fixed; left: 8px; top: 8px; display: grid; grid-template-columns: repeat(2, 84px); gap: 6px; z-index: 5; }
+      .plan { width: 84px; height: 92px; padding: 2px; border: 3px solid transparent; border-radius: 14px; background: rgba(255, 255, 255, 0.88);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22); display: flex; flex-direction: column; align-items: center; }
+      .plan img { width: 72px; height: 72px; image-rendering: auto; }
+      .plan span { font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; overflow: hidden; max-width: 78px; text-overflow: ellipsis; }
+      .plan.on { border-color: #ffb800; background: #fff6c9; }
+
+      #info { position: fixed; right: 8px; top: 60px; width: 250px; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.93);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); font-size: 13.5px; line-height: 1.4; z-index: 5; }
+      #info h2 { margin: 0 0 4px; font-size: 19px; }
+      #info .big { font-size: 15px; font-weight: 700; }
+      #info .ok { color: var(--ok); font-weight: 700; }
+      #info .bad { color: var(--bad); font-weight: 700; }
+      #info ul { margin: 4px 0 0; padding-left: 18px; }
+      #info .muted { color: #5b6b7c; font-size: 12px; }
+
+      #fps { position: fixed; bottom: 6px; right: 8px; padding: 3px 8px; border-radius: 8px; background: rgba(0, 0, 0, 0.45);
+        color: #fff; font: 600 12px ui-monospace, monospace; pointer-events: none; z-index: 5; }
+      #help { position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 14px; text-shadow: 0 1px 3px #000;
+        pointer-events: none; text-align: center; z-index: 4; }
+
+      #labels .lab { position: fixed; left: 0; top: 0; pointer-events: none; white-space: nowrap; will-change: transform; }
+      #labels .lab > span { display: block; transform: translate(-50%, -100%); padding: 1px 8px 2px; border-radius: 9px;
+        background: rgba(255, 255, 255, 0.92); font-size: 13px; font-weight: 700; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
+
+      /* ---------- Vue première personne ---------- */
+      #cross { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; z-index: 4; }
+      #cross::before, #cross::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
+      #cross::before { left: 10px; top: 0; width: 2px; height: 22px; }
+      #cross::after { top: 10px; left: 0; height: 2px; width: 22px; }
+      #fpbtns { position: fixed; right: 16px; bottom: 120px; display: flex; flex-direction: column; gap: 12px; z-index: 6; }
+      .round { width: 76px; height: 76px; border-radius: 50%; border: 0; font-size: 34px; background: rgba(255, 255, 255, 0.9);
+        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3); display: flex; align-items: center; justify-content: center; }
+
+      /* ---------- Maquette de pose (palette « Plans ») ---------- */
+      #palette { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 8px; z-index: 6; }
+      #tabs { display: flex; flex-direction: column; gap: 6px; }
+      .tab { width: 64px; height: 64px; border-radius: 14px; border: 3px solid transparent; background: rgba(255, 255, 255, 0.85); font-size: 30px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); padding: 0; display: flex; align-items: center; justify-content: center; }
+      .tab img { width: 54px; height: 54px; }
+      .tab.on { border-color: #ffb800; background: #fff6c9; }
+      #items { display: flex; gap: 6px; padding: 6px; border-radius: 16px; background: rgba(0, 0, 0, 0.28); max-width: 70vw; overflow-x: auto; }
+      .item { flex: 0 0 auto; width: 72px; height: 72px; border-radius: 12px; border: 3px solid transparent; background: rgba(255, 255, 255, 0.9);
+        padding: 0; display: flex; align-items: center; justify-content: center; font-size: 30px; }
+      .item img { width: 66px; height: 66px; }
+      .item.on { border-color: #ffb800; background: #fff6c9; }
+      .item.mute { opacity: 0.5; }
+      #ghostbtns { position: fixed; right: 16px; bottom: 110px; display: flex; flex-direction: column; gap: 12px; z-index: 6; }
+      #ghostbtns .ok { background: #8ce99a; }
+      #ghostbtns .no { background: #ffc9c9; }
+      #undo { position: fixed; left: 16px; bottom: 110px; width: 84px; height: 84px; z-index: 6; border: 0; border-radius: 50%; padding: 0;
+        background: conic-gradient(#ffd84a var(--p, 100%), rgba(255, 255, 255, 0.85) 0); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3); }
+      #undo span { display: flex; align-items: center; justify-content: center; width: 70px; height: 70px; margin: 7px; border-radius: 50%;
+        background: #fff; font-size: 36px; }
+      #posemsg { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 12px; font-weight: 700;
+        background: rgba(255, 255, 255, 0.92); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); z-index: 6; pointer-events: none; }
+      #proposal { position: fixed; right: 8px; top: 60px; width: 290px; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.94);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); font-size: 12.5px; line-height: 1.38; z-index: 5; }
+      #proposal h3 { margin: 0 0 4px; font-size: 16px; }
+      #proposal ul { margin: 2px 0 6px; padding-left: 17px; }
+      #proposal .modes { display: flex; gap: 6px; margin: 6px 0; }
+      #proposal .modes button { flex: 1; font-size: 13px; padding: 6px 4px; border-radius: 10px; border: 2px solid #ccd; background: #fff; font-weight: 700; }
+      #proposal .modes button.on { border-color: #ffb800; background: #fff6c9; }
+      #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700;
+        color: #fff; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.4); pointer-events: none; z-index: 9; }
+      .cb-joy-base { z-index: 3; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="loading">Construction des plans…</div>
+    <div id="plans"></div>
+    <div id="top">
+      <button class="tool view" data-v="all" type="button">🏘 Tous</button>
+      <button class="tool view" data-v="model" type="button">🔍 Modèle</button>
+      <button class="tool" id="cut" type="button">✂ Coupe</button>
+      <button class="tool view" data-v="fp" type="button">🚶 Entrer</button>
+      <button class="tool view" data-v="pose" type="button">👻 Poser (maquette)</button>
+      <button class="tool" id="pause" type="button">⏸</button>
+    </div>
+    <div id="info"></div>
+    <div id="labels"></div>
+    <div id="help"></div>
+
+    <div id="fpui" class="hidden">
+      <div id="cross"></div>
+      <div id="fpbtns">
+        <button class="round" id="bdoor" type="button" title="Ouvrir / fermer la porte visée (clic, E)">🚪</button>
+        <button class="round" id="bjump" type="button" title="Sauter (Espace)">⤒</button>
+        <button class="round" id="bquit" type="button" title="Sortir (vue orbite)">✖</button>
+      </div>
+    </div>
+
+    <div id="poseui" class="hidden">
+      <div id="posemsg"></div>
+      <div id="palette">
+        <div id="tabs">
+          <button class="tab" data-tab="blocks" type="button" title="Blocs">🧱</button>
+          <button class="tab" data-tab="furniture" type="button" title="Meubles">🪑</button>
+          <button class="tab" data-tab="plans" type="button" title="Plans"></button>
+        </div>
+        <div id="items"></div>
+      </div>
+      <div id="ghostbtns" class="hidden">
+        <button class="round" id="grot" type="button" title="Tourner d'un quart de tour">⟳</button>
+        <button class="round ok" id="gput" type="button" title="Poser ici">✔</button>
+        <button class="round no" id="gcancel" type="button" title="Annuler (ranger le plan)">✖</button>
+      </div>
+      <button id="undo" class="hidden" type="button" title="Annuler la dernière pose"><span>↶</span></button>
+      <div id="proposal">
+        <h3>Proposition : poser un plan</h3>
+        <ul>
+          <li>Onglet <b>Plans</b> (icône maison) dans la palette, à côté de Blocs et Meubles.</li>
+          <li>On touche un plan : un <b>fantôme</b> apparaît devant l’enfant, posé sur le sol, l’entrée tournée vers lui. Il suit le regard.</li>
+          <li><b>⟳</b> tourne d’un quart de tour, <b>✔</b> pose, <b>✖</b> range le plan.</li>
+          <li>Vert = OK. Trop près du bord : le fantôme est <b>décalé</b> pour rester dans le monde. Trop haut (montagne) ou sur l’enfant : <b>rouge</b>, ✔ ne fait rien.</li>
+          <li>Après la pose, <b>↶</b> reste 8 s pour tout annuler (le monde redevient exactement comme avant, meubles compris).</li>
+        </ul>
+        <div class="modes">
+          <button id="mflat" type="button">Aplanir (recommandé)</button>
+          <button id="mair" type="button">Air seulement</button>
+        </div>
+        <div id="modetxt"></div>
+      </div>
+    </div>
+    <div id="fps">…</div>
+    <script type="module" src="./blueprints-demo.ts"></script>
+  </body>
+</html>
