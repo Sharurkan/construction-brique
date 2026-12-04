@@ -55,6 +55,9 @@ import { CREDITS_TEXT } from './credits';
 import { DebugOverlay } from './debug';
 import { PixelRatioAdjuster } from './pixelRatio';
 import { WorldMap } from './map/map';
+import { AnimalSystem } from './animals/system';
+import { ANIMALS, ANIMAL_IDS, ANIMAL_LABELS, animalKindOf, isAnimalId, validateAnimals } from './animals/kinds';
+import { renderAnimalIcons } from './animals/icons';
 import { createGameSky } from './sky/sky';
 import { UNDERWATER_COLOR, UnderwaterTint } from './underwater';
 import { loadMode, saveMode, type GameMode } from './mode';
@@ -257,7 +260,15 @@ export async function startGame(app: HTMLElement): Promise<void> {
   // Remaillage sans gel : chunks autour du joueur tout de suite, le reste au fil des frames.
   worldRenderer.rebuildAround(player.state.position, REMESH_SYNC_RADIUS);
 
-  const inPalette = (id: number): boolean => PALETTE.includes(id as BlockId) || FURNITURE_PALETTE.includes(id as BlockId);
+  const inPalette = (id: number): boolean => PALETTE.includes(id as BlockId) || FURNITURE_PALETTE.includes(id as BlockId) || isAnimalId(id);
+  /** Couleur d'une case de palette (bloc, meuble ou animal). */
+  const paletteColor = (id: number): number => {
+    const k = animalKindOf(id);
+    return k ? ANIMALS[k].color : BLOCKS[id as BlockId].color;
+  };
+  // ---------- Animaux de la ferme (les deux modes) ----------
+  const animals = new AnimalSystem(world, player, scene, atlas);
+  animals.load(validateAnimals(restored?.animals));
   let selected: BlockId = restored && inPalette(restored.selected) ? (restored.selected as BlockId) : PALETTE[0];
 
   const highlight = new BlockHighlight(scene);
@@ -282,6 +293,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
     selected,
     savedAt: Date.now(),
     ...(home ? { home: { ...home } } : {}),
+    ...(animals.count ? { animals: animals.serialize() } : {}),
   });
   function exitSpot(): { x: number; y: number; z: number } {
     const out = { x: 0, y: 0, z: 0 };
@@ -445,7 +457,10 @@ export async function startGame(app: HTMLElement): Promise<void> {
     world,
     scene,
     kid: player,
-    clearMonsters: (x0, y0, z0, x1, y1, z1) => monsters?.clearBox(x0, y0, z0, x1, y1, z1),
+    clearMonsters: (x0, y0, z0, x1, y1, z1) => {
+      animals.clearBox(x0, y0, z0, x1, y1, z1);
+      return monsters?.clearBox(x0, y0, z0, x1, y1, z1);
+    },
     sound: (kind) => {
       if (kind === 'place') {
         // Son doux : le « nouveau monde » adouci, et un toc de bois.
@@ -492,6 +507,15 @@ export async function startGame(app: HTMLElement): Promise<void> {
       if (placer.active) return; // pose d'un plan en cours : CASSER est masqué
       if (standFromAction(repeat)) return;
       const hit = target();
+      // Un animal visé (plus près que le bloc) : il repart en « pouf ».
+      const ai = animals.pick(lookRay.origin, lookRay.dir, hit ? hit.distance : REACH);
+      if (ai >= 0) {
+        const a = animals.remove(ai)!;
+        particles.burst(Math.floor(a.body.x), Math.floor(a.body.y + 0.3), Math.floor(a.body.z), ANIMALS[a.kind].color);
+        fx('place', { blockId: BlockId.WoolWhite, rate: ANIMALS[a.kind].pitch * 1.2, volume: 0.7 });
+        autosave.markDirty();
+        return;
+      }
       if (!hit) return;
       const [x, y, z] = hit.block;
       // Une case de meuble : tout le meuble est enlevé (voir World.setBlock).
@@ -523,6 +547,15 @@ export async function startGame(app: HTMLElement): Promise<void> {
       // Case libre : air, ou eau (on construit sous l'eau : le bloc remplace l'eau).
       const current = world.getBlock(x, y, z);
       if (current !== BlockId.Air && current !== BlockId.Water) return;
+      const kind = animalKindOf(selected);
+      if (kind) {
+        // Animal : un par appui (pas de répétition), au milieu de la case visée.
+        if (repeat || !animals.spawn(kind, x + 0.5, y, z + 0.5, player.state.yaw + Math.PI)) return;
+        particles.burst(x, y, z, ANIMALS[kind].color);
+        fx('place', { blockId: BlockId.WoolWhite, rate: ANIMALS[kind].pitch, volume: 0.8 });
+        autosave.markDirty();
+        return;
+      }
       if (furnitureDef(selected)) {
         // Meuble : toutes ses cases libres, dans le monde et hors du joueur, sinon rien.
         if (!placeFurniture(x, y, z, hit.normal[1])) return;
@@ -551,6 +584,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
       seed = randomSeed();
       placer.reset(); // plus rien à annuler dans l'ancien monde
       generateWorld(world, seed);
+      animals.load([]);
       const s = findSpawn(world);
       player.setSpawn(s);
       spawnPoint = s;
@@ -601,6 +635,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
     spawnPoint = findSpawn(world);
     player.setSpawn(spawnPoint);
     home = s.home ? { ...s.home } : null;
+    animals.load(validateAnimals(s.animals));
     player.teleport(s.player.position);
     worldRenderer.rebuildAround(s.player.position, REMESH_SYNC_RADIUS);
     monsters?.reset();
@@ -655,9 +690,11 @@ export async function startGame(app: HTMLElement): Promise<void> {
     onHome: () => showHome(),
   });
   refreshRestoreButton();
-  hud = new Hud(document.body, actions, PALETTE, (id) => BLOCKS[id].color, {
+  hud = new Hud(document.body, actions, PALETTE, paletteColor, {
     initialSelected: selected,
     furniturePalette: FURNITURE_PALETTE,
+    animalPalette: [...ANIMAL_IDS],
+    animalLabels: ANIMAL_LABELS,
     initialSoundOn: sound.enabled,
     onJumpChange: (down) => input.setButton('jump', down),
     onDescendChange: (down) => input.setButton('descend', down),
@@ -699,6 +736,10 @@ export async function startGame(app: HTMLElement): Promise<void> {
   for (const [id, url] of furnitureIcons) hud.setBlockIcon(id, url);
   const chair = furnitureIcons.get(BlockId.ChairRed);
   if (chair) hud.setTabIcon('furniture', chair);
+  const animalIcons = renderAnimalIcons(renderer, atlas);
+  for (const [id, url] of animalIcons) hud.setBlockIcon(id as BlockId, url);
+  const cowIcon = animalIcons.get(ANIMAL_IDS[0]);
+  if (cowIcon) hud.setTabIcon('animals', cowIcon);
 
   // ---------- Carte (petite carte, grande carte, aller à la maison / à un drapeau) ----------
   /** Point libre (pieds et tête hors des blocs pleins) en montant à partir de `t`. */
@@ -903,6 +944,8 @@ export async function startGame(app: HTMLElement): Promise<void> {
     }
 
     // Monstres (mode monstres seulement) : simulation puis pavés à dessiner.
+    if (!homeVisible) animals.update(dt);
+    animals.emit(camera);
     if (monsters) {
       if (!homeVisible) monsters.update(dt);
       monsters.emit(camera);
@@ -956,7 +999,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
 
   // Accès console (débogage, tests navigateur) : seulement avec ?debug ou en développement.
   if (debug || import.meta.env.DEV) Object.assign(window, {
-    __game: { world, player, hud, input, actions, furniture, autosave, store, sound, renderer, worldRenderer, scene, camera, credits, worldMap, get home() { return home; }, get seed() { return seed; }, get selected() { return selected; },
+    __game: { world, player, hud, input, actions, furniture, autosave, store, sound, renderer, worldRenderer, scene, camera, credits, worldMap, animals, get home() { return home; }, get seed() { return seed; }, get selected() { return selected; },
       // Mode monstres (tests navigateur) : système courant (null en mode calme), mode, bascule.
       get monsters() { return monsters; },
       get mode() { return mode; },

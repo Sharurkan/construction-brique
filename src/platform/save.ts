@@ -69,6 +69,16 @@ export function validateSavedWorld(raw: unknown): SavedWorld | null {
     const home = h && typeof h === 'object' && isFiniteNumber(h.x) && isFiniteNumber(h.y) && isFiniteNumber(h.z)
       ? { x: h.x, y: h.y, z: h.z }
       : undefined;
+    // Animaux : [sorte 0..15, x, y, z, yaw], entrées invalides ignorées, au plus 64.
+    const animals: Array<[number, number, number, number, number]> = [];
+    if (Array.isArray(o.animals)) {
+      for (const a of o.animals as unknown[]) {
+        if (animals.length >= 64) break;
+        if (!Array.isArray(a) || a.length !== 5 || !a.every(isFiniteNumber)) continue;
+        if (!Number.isInteger(a[0]) || a[0] < 0 || a[0] > 15) continue;
+        animals.push([a[0], a[1], a[2], a[3], a[4]]);
+      }
+    }
     return {
       version: SAVE_VERSION,
       sizeX: o.sizeX,
@@ -81,6 +91,7 @@ export function validateSavedWorld(raw: unknown): SavedWorld | null {
       selected: o.selected,
       savedAt,
       ...(home ? { home } : {}),
+      ...(animals.length ? { animals } : {}),
     };
   } catch {
     return null;

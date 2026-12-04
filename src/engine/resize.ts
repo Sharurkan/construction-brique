@@ -57,5 +57,6 @@ export function shiftSaved(saved: SavedWorld, shift: { dx: number; dz: number })
     ...saved,
     player: { ...saved.player, position: { x: p.x + shift.dx, y: p.y, z: p.z + shift.dz } },
     ...(h ? { home: { x: h.x + shift.dx, y: h.y, z: h.z + shift.dz } } : {}),
+    ...(saved.animals ? { animals: saved.animals.map(([k, x, y, z, yaw]) => [k, x + shift.dx, y, z + shift.dz, yaw] as [number, number, number, number, number]) } : {}),
   };
 }

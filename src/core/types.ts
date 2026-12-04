@@ -211,6 +211,8 @@ export interface SavedWorld {
   savedAt: number;
   /** « Maison » (dernier lit où l'on s'est couché), cible du bouton maison de la carte. Absent = point d'apparition. */
   home?: { x: number; y: number; z: number };
+  /** Animaux de la ferme : [sorte, x, y, z, yaw] (voir game/animals/kinds.ts). Absent = aucun. */
+  animals?: Array<[number, number, number, number, number]>;
 }
 
 export interface SaveStore {
