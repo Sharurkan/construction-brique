@@ -108,6 +108,17 @@ export function isOpenable(id: number): boolean {
   return FURNITURE[id as BlockId]?.openable === true;
 }
 
+/**
+ * POSER en visant le DESSUS de ce meuble pose le bloc choisi par-dessus (au lieu de l'ouvrir) :
+ * armoire, coffre, portes, portillon. Pas la trappe (son dessus est le plancher qu'on ouvre),
+ * ni les sièges et lits (le dessus est justement là où l'on s'assoit / se couche).
+ */
+export function placesOnTop(id: number, normalY: number): boolean {
+  if (normalY !== 1) return false;
+  const k = FURNITURE[id as BlockId]?.kind;
+  return k === 'wardrobe' || k === 'chest' || k === 'door' || k === 'doorGlass' || k === 'gate';
+}
+
 // ---------- Octet d'état ----------
 
 export const STATE_ROT_MASK = 0b11;

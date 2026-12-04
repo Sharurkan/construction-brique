@@ -20,6 +20,7 @@ import {
   loadSavedInto,
   shiftSaved,
   isOpenable,
+  placesOnTop,
   leftNeighbor,
   rightNeighbor,
   rotFromYaw,
@@ -495,7 +496,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
       if (!hit) return;
       // Viser une porte, une trappe, un portillon, une armoire, un coffre : POSER l'ouvre / le ferme
       // (une fois par appui : la répétition du bouton maintenu ne fait rien).
-      if (isOpenable(hit.id)) {
+      if (isOpenable(hit.id) && !placesOnTop(hit.id, hit.normal[1])) {
         if (!repeat) toggleFurniture(hit.block[0], hit.block[1], hit.block[2]);
         return;
       }

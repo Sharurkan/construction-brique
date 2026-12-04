@@ -9,6 +9,7 @@ import {
   furnitureCells,
   isFurniture,
   isOpenable,
+  placesOnTop,
   makeState,
   partOffset,
   rotFromYaw,
@@ -79,6 +80,21 @@ describe('meubles : définitions', () => {
     const wardrobe = FURNITURE[BlockId.Wardrobe]!;
     expect(furnitureCells(wardrobe, 4, 1, 4, 2)).toEqual([[4, 1, 4], [4, 2, 4]]);
     expect(furnitureCells(FURNITURE[BlockId.Rug]!, 4, 1, 4, 0)).toEqual([[4, 1, 4], [5, 1, 4], [4, 1, 3], [5, 1, 3]]);
+  });
+});
+
+describe('meubles : poser par-dessus', () => {
+  it('dessus d’un coffre, d’une armoire, d’une porte, d’un portillon : on pose ; sinon on ouvre', () => {
+    for (const id of [BlockId.Chest, BlockId.Wardrobe, BlockId.DoorWood, BlockId.DoorGlass, BlockId.Gate]) {
+      expect(placesOnTop(id, 1)).toBe(true);
+      expect(placesOnTop(id, 0)).toBe(false);
+      expect(placesOnTop(id, -1)).toBe(false);
+    }
+  });
+  it('trappe, sièges, lits, blocs normaux : jamais', () => {
+    for (const id of [BlockId.Trapdoor, BlockId.ChairRed, BlockId.Stool, BlockId.SofaRed, BlockId.BedRed, BlockId.Stone]) {
+      expect(placesOnTop(id, 1)).toBe(false);
+    }
   });
 });
 
