@@ -34,9 +34,11 @@ export function renderAnimalIcons(renderer: THREE.WebGLRenderer, atlas: TextureA
       batch.rotY(0.7);
       emitAnimal(batch, kind, { walk: 0, speed: 0, graze: 0, blink: false });
       batch.end(0);
-      const small = kind === 'chicken';
-      const d = small ? 1.9 : 3.6;
-      const cy = small ? 0.38 : 0.65;
+      const small = kind === 'chicken' || kind === 'cat';
+      const mid = kind === 'dog';
+      const big = kind === 'horse';
+      const d = small ? 1.9 : mid ? 2.3 : big ? 5 : 3.6;
+      const cy = small ? 0.38 : mid ? 0.45 : big ? 0.95 : 0.65;
       camera.position.set(d * 0.35, cy + d * 0.3, d);
       camera.lookAt(0, cy, 0);
       renderer.setRenderTarget(rt);

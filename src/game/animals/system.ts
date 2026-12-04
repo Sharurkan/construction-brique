@@ -12,11 +12,15 @@ import type { TextureAtlas } from '../../engine/atlas';
 import { isFurniture } from '../../engine/furniture';
 import { BoxBatch } from '../monsters/box-batch';
 import { canStepUp, hazardAhead, makeBody, moveBody, overlapsSolid, turnToward, type BlockWorld, type Body } from '../monsters/logic';
-import { ANIMALS, ANIMAL_KINDS, MAX_ANIMALS, WILD_KINDS, type AnimalKind, type FarmKind, type SavedAnimal } from './kinds';
+import { ANIMALS, ANIMAL_KINDS, MAX_ANIMALS, WILD_KINDS, isPet, type AnimalKind, type FarmKind, type SavedAnimal } from './kinds';
 import { emitAnimal, type AnimalPose } from './models';
 
 export interface AnimalKid {
-  readonly state: { position: { x: number; y: number; z: number } };
+  readonly state: { position: { x: number; y: number; z: number }; yaw?: number };
+  /** En vol : les animaux de compagnie attendent au sol. */
+  readonly flying?: boolean;
+  /** Vitesse de l'enfant (pattes du cheval monté). */
+  readonly velocity?: { x: number; z: number };
 }
 
 export interface Animal {
@@ -44,6 +48,10 @@ export interface Animal {
   age: number;
   /** Animal sauvage (lapin, oiseau) : jamais sauvegardé, s'enfuit, disparaît au loin. */
   wild: boolean;
+  /** Animal de compagnie loin de l'enfant depuis ces secondes (il le rejoint ensuite). */
+  lost: number;
+  /** Animal de compagnie : sa place à côté de l'enfant (0 : à gauche, 1 : à droite…). */
+  slot: number;
 }
 
 /** Durée pendant laquelle un animal nourri suit l'enfant (s). */
@@ -67,6 +75,14 @@ const HOP_VY = 6.4;
 /** L'enfant trop près : l'animal s'écarte. */
 const SHY_DIST = 1.1;
 const BATCH_CAPACITY = MAX_ANIMALS * 20;
+/** Animal de compagnie : s'arrête à cette distance de l'enfant. */
+const PET_STOP = 0.6;
+/** Vitesse max d'un animal de compagnie qui rattrape l'enfant (blocs / s). */
+const PET_MAX_SPEED = 6.5;
+/** Plus loin que ça (ou loin depuis PET_LOST_SECONDS) : il rejoint l'enfant d'un bond. */
+const PET_FAR = 20;
+const PET_LOST_DIST = 6;
+const PET_LOST_SECONDS = 6;
 
 export class AnimalSystem {
   readonly animals: Animal[] = [];
@@ -118,6 +134,8 @@ export class AnimalSystem {
       cooldown: 0,
       age,
       wild: false,
+      lost: 0,
+      slot: 0,
     });
     this.applyScale(this.animals[this.animals.length - 1]);
     return true;
@@ -150,12 +168,44 @@ export class AnimalSystem {
     a.body.h = info.height * k;
   }
 
+  /** Cheval monté par l'enfant (il suit la position de l'enfant), sinon null. */
+  riding: Animal | null = null;
+
+  /** Un cheval adulte : on peut monter dessus. */
+  canRide(a: Animal): boolean {
+    return a.kind === 'horse' && !a.wild && a.age >= GROW_SECONDS;
+  }
+
+  /** Monte sur l'animal i (cheval adulte). Renvoie le cheval, ou null. */
+  mount(i: number): Animal | null {
+    const a = this.animals[i];
+    if (!a || !this.canRide(a)) return null;
+    this.riding = a;
+    a.follow = a.love = 0;
+    a.grazing = false;
+    a.want = 0;
+    return a;
+  }
+
+  /** Descend du cheval : il reste là où il est (et s'écarte tranquillement). */
+  dismount(): Animal | null {
+    const a = this.riding;
+    this.riding = null;
+    if (a) {
+      a.body.vx = a.body.vy = a.body.vz = 0;
+      a.think = 1.5;
+    }
+    return a;
+  }
+
   /** Appelé à chaque naissance (sons, cœurs…). */
   onBirth?: (baby: Animal) => void;
 
   remove(i: number): Animal | null {
     if (i < 0 || i >= this.animals.length) return null;
-    return this.animals.splice(i, 1)[0];
+    const a = this.animals.splice(i, 1)[0];
+    if (a === this.riding) this.riding = null;
+    return a;
   }
 
   /** Animal le plus proche touché par le rayon (avant `maxDist`), ou −1. Écrit la distance dans `out`. */
@@ -163,6 +213,7 @@ export class AnimalSystem {
     let best = -1;
     let bestT = maxDist;
     this.animals.forEach((a, i) => {
+      if (a === this.riding) return; // on est assis dessus
       const b = a.body;
       const t = rayBox(o, d, b.x - b.r, b.y, b.z - b.r, b.x + b.r, b.y + b.h, b.z + b.r);
       if (t >= 0 && t < bestT) {
@@ -188,6 +239,7 @@ export class AnimalSystem {
   /** Remplace tous les animaux (chargement, nouveau monde : liste vide). */
   load(list: readonly SavedAnimal[]): void {
     this.animals.length = 0;
+    this.riding = null;
     this.wildTimer = 2;
     for (const entry of list) {
       const [k, x, y, z, yaw] = entry;
@@ -232,8 +284,15 @@ export class AnimalSystem {
     const k = this.kid.state.position;
     const steps = dt > 0.025 ? 2 : 1;
     const h = dt / steps;
+    let petSlot = 0;
     for (const a of this.animals) {
+      if (isPet(a.kind) && !a.wild) a.slot = petSlot++;
       const b = a.body;
+      if (a === this.riding) {
+        this.carry(a, dt, k);
+        continue;
+      }
+      if (isPet(a.kind) && !a.wild) this.petCatchUp(a, dt, k);
       if (Math.hypot(b.x - k.x, b.z - k.z) > SIM_DIST) continue;
       a.follow = Math.max(0, a.follow - dt);
       a.love = Math.max(0, a.love - dt);
@@ -246,6 +305,57 @@ export class AnimalSystem {
     }
     this.breed();
     if (this.wildEnabled) this.updateWild(dt, k);
+  }
+
+  /** Cheval monté : sous l'enfant, tourné comme lui, pattes au rythme de sa vitesse. */
+  private carry(a: Animal, dt: number, k: { x: number; y: number; z: number }): void {
+    const b = a.body;
+    b.x = k.x;
+    b.y = k.y;
+    b.z = k.z;
+    b.vx = b.vy = b.vz = 0;
+    a.yaw = (this.kid.state.yaw ?? 0) + Math.PI;
+    const v = this.kid.velocity;
+    const speed = v ? Math.hypot(v.x, v.z) : 0;
+    a.pose.speed = Math.min(1, speed / 4);
+    a.pose.walk += dt * speed * 2.2;
+    a.pose.graze = 0;
+    a.pop = 1;
+    a.blinkTimer -= dt;
+    a.pose.blink = a.blinkTimer < 0.14;
+    if (a.blinkTimer <= 0) a.blinkTimer = 2 + this.rand() * 4;
+  }
+
+  /**
+   * Animal de compagnie trop loin (téléportation, cheval, enfant qui court, porte fermée…) :
+   * il réapparaît à côté de l'enfant. Jamais pendant le vol (il attend au sol).
+   */
+  private petCatchUp(a: Animal, dt: number, k: { x: number; y: number; z: number }): void {
+    if (this.kid.flying) return;
+    const b = a.body;
+    const d = Math.hypot(b.x - k.x, b.z - k.z);
+    a.lost = d > PET_LOST_DIST || Math.abs(b.y - k.y) > 3 ? a.lost + dt : 0;
+    if (d <= PET_FAR && a.lost < PET_LOST_SECONDS) return;
+    // Une case libre autour de l'enfant, sur un sol (pas plus de 2 blocs sous ses pieds).
+    const yaw = this.kid.state.yaw ?? 0;
+    for (let t = 0; t < 8; t++) {
+      const ang = yaw + Math.PI + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * (Math.PI / 4);
+      const x = k.x - Math.sin(ang) * 1.6;
+      const z = k.z - Math.cos(ang) * 1.6;
+      if (x < 1 || z < 1 || x > this.world.sizeX - 1 || z > this.world.sizeZ - 1) continue;
+      let y = this.freeY(x, k.y, z, b.r, b.h);
+      if (y - k.y > 1.01) continue;
+      while (y > k.y - 2 && y > 1 && !overlapsSolid(this.world, x, y - 1, z, b.r, 1)) y--;
+      if (!overlapsSolid(this.world, x, y - 1, z, b.r, 1)) continue; // vide en dessous
+      if (this.world.isWater?.(x, y + 0.3, z)) continue;
+      b.x = x;
+      b.y = y;
+      b.z = z;
+      b.vx = b.vy = b.vz = 0;
+      a.lost = 0;
+      a.pop = 0;
+      return;
+    }
   }
 
   /** Sauvages : quelques-uns autour de l'enfant (18 à 34 blocs), disparus au-delà de 56. */
@@ -289,7 +399,7 @@ export class AnimalSystem {
       kind, body, yaw: this.rand() * Math.PI * 2,
       pose: { walk: 0, speed: 0, graze: 0, blink: false },
       dirX: 0, dirZ: 0, want: 0, think: 1, grazing: false, blinkTimer: 2, pop: 0,
-      follow: 0, love: 0, cooldown: 0, age: GROW_SECONDS, wild: false,
+      follow: 0, love: 0, cooldown: 0, age: GROW_SECONDS, wild: false, lost: 0, slot: 0,
     });
     return true;
   }
@@ -347,8 +457,31 @@ export class AnimalSystem {
         a.think = 1.5 + this.rand() * 3.5;
       }
     }
-    // Nourri : il suit l'enfant (s'arrête à côté de lui).
-    if (a.follow > 0) {
+    // Animal de compagnie : il suit toujours l'enfant, et s'assoit à côté de lui.
+    const pet = isPet(a.kind) && !a.wild && !this.kid.flying;
+    if (pet) {
+      // Sa place : à côté de l'enfant, un peu devant (on le voit au bord de l'écran, jamais au
+      // milieu), à gauche puis à droite ; les suivants un peu plus loin.
+      const kyaw = this.kid.state.yaw ?? 0;
+      const side = (a.slot % 2 ? 1 : -1) * (1.4 + Math.floor(a.slot / 2) * 0.9);
+      const back = -1.6 + Math.floor(a.slot / 2) * 0.6;
+      const tx = k.x + Math.cos(kyaw) * side + Math.sin(kyaw) * back;
+      const tz = k.z - Math.sin(kyaw) * side + Math.cos(kyaw) * back;
+      const fx = tx - b.x;
+      const fz = tz - b.z;
+      const fd = Math.hypot(fx, fz);
+      if (fd > PET_STOP) {
+        a.dirX = fx / fd;
+        a.dirZ = fz / fd;
+        a.want = Math.min(PET_MAX_SPEED, info.speed * 1.8 + (fd - PET_STOP) * 1.5);
+        a.grazing = false;
+      } else if (a.want > 0) {
+        a.want = 0;
+        a.grazing = true; // assis
+      }
+      a.think = Math.max(a.think, 0.5);
+    } else if (a.follow > 0) {
+      // Nourri : il suit l'enfant (s'arrête à côté de lui).
       const fx = k.x - b.x;
       const fz = k.z - b.z;
       const fd = Math.hypot(fx, fz);
@@ -391,7 +524,7 @@ export class AnimalSystem {
     const kx = b.x - k.x;
     const kz = b.z - k.z;
     const kd = Math.hypot(kx, kz);
-    if (kd < SHY_DIST && Math.abs(k.y - b.y) < 1.5 && a.follow <= 0) {
+    if (kd < SHY_DIST && Math.abs(k.y - b.y) < 1.5 && a.follow <= 0 && !pet) {
       a.dirX = kd > 0.01 ? kx / kd : 1;
       a.dirZ = kd > 0.01 ? kz / kd : 0;
       a.want = info.speed * 1.4;
@@ -429,6 +562,8 @@ export class AnimalSystem {
     } else moveBody(w, b, h, a.kind === 'chicken' && b.vy < -2 ? 4 : undefined);
     const speed = Math.hypot(b.vx, b.vz);
     if (speed > 0.15) a.yaw = turnToward(a.yaw, Math.atan2(b.vx, b.vz), h * 4);
+    // Animal de compagnie assis : il regarde dans la même direction que l'enfant.
+    else if (pet) a.yaw = turnToward(a.yaw, (this.kid.state.yaw ?? 0) + Math.PI, h * 3);
     a.pose.speed = Math.min(1, speed / Math.max(0.1, info.speed));
     a.pose.walk += h * speed * (a.kind === 'chicken' ? 9 : 4.5);
     a.pose.graze += ((a.grazing && b.onGround ? 1 : 0) - a.pose.graze) * Math.min(1, h * 4);

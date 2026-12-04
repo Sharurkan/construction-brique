@@ -145,6 +145,80 @@ function bird(b: BoxBatch, p: AnimalPose): void {
   b.pop();
 }
 
+function dog(b: BoxBatch, p: AnimalPose): void {
+  const fur = 0xc58a4a;
+  const light = 0xf1dcc0;
+  const dark = 0x6b4426;
+  // Assis (graze) : l'arrière du corps s'abaisse.
+  const sit = p.graze;
+  legs(b, p, 0.13, 0.2, -0.2, 0.32, 0.1, fur);
+  b.push().translate(0, 0, 0.3).rotX(-sit * 0.35).translate(0, 0, -0.3);
+  b.box(-0.16, 0.32, -0.3, 0.16, 0.58, 0.3, W, fur);
+  b.box(-0.1, 0.31, 0.05, 0.1, 0.33, 0.28, W, light); // ventre
+  // Queue qui remue.
+  b.push().translate(0, 0.52, -0.3).rotY(Math.sin(p.walk * 2 + p.speed) * 0.5 + Math.sin(p.walk * 0.7) * 0.3).rotX(-0.7);
+  b.box(-0.03, -0.03, -0.26, 0.03, 0.03, 0, W, fur);
+  b.pop();
+  b.pop();
+  b.push().translate(0, 0.62, 0.3).rotX(-sit * 0.2);
+  b.box(-0.15, -0.1, -0.04, 0.15, 0.18, 0.2, W, fur);
+  b.box(-0.08, -0.1, 0.2, 0.08, 0.02, 0.33, W, light); // museau
+  b.box(-0.04, -0.02, 0.33, 0.04, 0.03, 0.34, W, INK); // truffe
+  b.box(-0.2, -0.08, 0.0, -0.15, 0.15, 0.1, W, dark).box(0.15, -0.08, 0.0, 0.2, 0.15, 0.1, W, dark); // oreilles tombantes
+  b.box(-0.03, -0.12, 0.25, 0.03, -0.1, 0.3, W, 0xff7a9a); // langue
+  eyes(b, p, 0.07, 0.08, 0.2, 0.045);
+  b.pop();
+}
+
+function cat(b: BoxBatch, p: AnimalPose): void {
+  const fur = 0x9a9aa6;
+  const stripe = 0x5e5e6c;
+  const sit = p.graze;
+  legs(b, p, 0.1, 0.17, -0.17, 0.25, 0.08, fur);
+  b.push().translate(0, 0, 0.24).rotX(-sit * 0.35).translate(0, 0, -0.24);
+  b.box(-0.12, 0.25, -0.26, 0.12, 0.46, 0.24, W, fur);
+  b.box(-0.121, 0.3, -0.15, 0.121, 0.46, -0.1, W, stripe).box(-0.121, 0.3, 0.02, 0.121, 0.46, 0.07, W, stripe); // rayures
+  // Queue dressée qui ondule.
+  b.push().translate(0, 0.42, -0.25).rotZ(Math.sin(p.walk * 0.8) * 0.25).rotX(-0.25);
+  b.box(-0.025, 0, -0.03, 0.025, 0.36, 0.02, W, fur);
+  b.box(-0.026, 0.28, -0.031, 0.026, 0.36, 0.021, W, stripe);
+  b.pop();
+  b.pop();
+  b.push().translate(0, 0.5, 0.22);
+  b.box(-0.13, -0.1, -0.02, 0.13, 0.13, 0.17, W, fur);
+  b.box(-0.12, 0.13, 0.02, -0.05, 0.22, 0.08, W, fur).box(0.05, 0.13, 0.02, 0.12, 0.22, 0.08, W, fur); // oreilles
+  b.box(-0.1, 0.14, 0.081, -0.07, 0.19, 0.082, W, 0xf5a3b5).box(0.07, 0.14, 0.081, 0.1, 0.19, 0.082, W, 0xf5a3b5);
+  b.box(-0.025, -0.04, 0.17, 0.025, -0.01, 0.18, W, 0xf5a3b5); // nez
+  b.box(-0.2, -0.04, 0.16, -0.1, -0.035, 0.165, W, 0xffffff).box(0.1, -0.04, 0.16, 0.2, -0.035, 0.165, W, 0xffffff); // moustaches
+  eyes(b, p, 0.06, 0.04, 0.17, 0.04);
+  b.pop();
+}
+
+function horse(b: BoxBatch, p: AnimalPose): void {
+  const coat = 0x8a5a36;
+  const mane = 0x3a2618;
+  const hoof = 0x2c2420;
+  legs(b, p, 0.2, 0.48, -0.48, 0.85, 0.16, coat, hoof);
+  b.box(-0.3, 0.85, -0.72, 0.3, 1.35, 0.72, W, coat);
+  b.box(-0.31, 1.3, -0.22, 0.31, 1.42, 0.26, W, 0xc0392b); // selle
+  b.box(-0.32, 1.0, -0.02, -0.3, 1.3, 0.06, W, 0x6b2a1e).box(0.3, 1.0, -0.02, 0.32, 1.3, 0.06, W, 0x6b2a1e); // sangles
+  b.box(-0.07, 0.75, -0.8, 0.07, 1.3, -0.72, W, mane); // queue
+  // Cou penché vers l'avant (et vers le sol pour brouter), tête au bout.
+  b.push().translate(0, 1.15, 0.6).rotX(0.8 + p.graze * 0.8);
+  b.box(-0.15, 0, -0.12, 0.15, 0.6, 0.2, W, coat);
+  b.box(-0.05, 0.05, -0.17, 0.05, 0.66, -0.12, W, mane); // crinière
+  b.push().translate(0, 0.55, 0.0).rotX(0.35);
+  b.box(-0.15, -0.05, -0.12, 0.15, 0.22, 0.48, W, coat);
+  b.box(-0.13, -0.06, 0.48, 0.13, 0.16, 0.56, W, 0x6b4426); // museau
+  b.box(-0.08, 0.04, 0.56, -0.04, 0.08, 0.561, W, INK).box(0.04, 0.04, 0.56, 0.08, 0.08, 0.561, W, INK);
+  b.box(-0.13, 0.22, -0.1, -0.06, 0.34, -0.02, W, coat).box(0.06, 0.22, -0.1, 0.13, 0.34, -0.02, W, coat); // oreilles
+  // Yeux sur les côtés.
+  const h = p.blink ? 0.02 : 0.06;
+  b.box(-0.151, 0.12 - h / 2, 0.12, -0.15, 0.12 + h / 2, 0.18, W, INK).box(0.15, 0.12 - h / 2, 0.12, 0.151, 0.12 + h / 2, 0.18, W, INK);
+  b.pop();
+  b.pop();
+}
+
 export function emitAnimal(b: BoxBatch, kind: AnimalKind, p: AnimalPose): void {
   switch (kind) {
     case 'rabbit': rabbit(b, p); break;
@@ -153,5 +227,8 @@ export function emitAnimal(b: BoxBatch, kind: AnimalKind, p: AnimalPose): void {
     case 'pig': pig(b, p); break;
     case 'sheep': sheep(b, p); break;
     case 'chicken': chicken(b, p); break;
+    case 'dog': dog(b, p); break;
+    case 'cat': cat(b, p); break;
+    case 'horse': horse(b, p); break;
   }
 }

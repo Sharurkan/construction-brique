@@ -91,6 +91,10 @@ export class Player {
   climbing = false;
   /** Les yeux sont sous l'eau (voile bleu à l'écran). Mis à jour à chaque update(). */
   headInWater = false;
+  /** Multiplie la vitesse de marche (à cheval : plus vite). Sans effet en vol. */
+  speedFactor = 1;
+  /** Yeux plus haut que d'habitude (à cheval). */
+  eyeLift = 0;
   /** Active l'auto-saut des marches d'un bloc. */
   autoJump = true;
   /**
@@ -357,6 +361,11 @@ export class Player {
     return blockIntersectsPlayer(this.state.position, x, y, z);
   }
 
+  /** Vrai si le joueur tiendrait debout (sans chevaucher de bloc) avec les pieds en (x, y, z). */
+  fitsAt(world: CollisionWorld, x: number, y: number, z: number): boolean {
+    return !this.collides(world, x, y, z);
+  }
+
   /** Vrai si l'AABB du joueur chevauche un bloc solide. */
   isStuck(world: CollisionWorld): boolean {
     const p = this.state.position;
@@ -371,7 +380,7 @@ export class Player {
   getEyePositionInto(out: Vec3): Vec3 {
     const p = this.state.position;
     const x = p.x;
-    const y = p.y + this.eyeHeight;
+    const y = p.y + this.eyeHeight + (this.seated ? 0 : this.eyeLift);
     const z = p.z;
     if (this.camT < 1) {
       // Transition douce depuis l'œil d'avant (s'asseoir, se coucher, se relever).
@@ -427,7 +436,7 @@ export class Player {
       (world.isClimbable(p0.x, p0.y + CLIMB_PROBE, p0.z) || world.isClimbable(p0.x, p0.y + 0.9, p0.z));
     this.climbing = climbing;
     // avant = (-sin yaw, -cos yaw), droite = (cos yaw, -sin yaw)
-    const speed = this.flying ? FLY_SPEED : wet ? WALK_SPEED * SWIM_SPEED_FACTOR : WALK_SPEED;
+    const speed = this.flying ? FLY_SPEED : (wet ? WALK_SPEED * SWIM_SPEED_FACTOR : WALK_SPEED) * this.speedFactor;
     this.velocity.x = (Math.cos(yaw) * mx - Math.sin(yaw) * mz) * speed;
     this.velocity.z = (-Math.sin(yaw) * mx - Math.cos(yaw) * mz) * speed;
 

@@ -5,12 +5,18 @@
  * virtuels (ANIMAL_BASE et suivants), jamais écrits dans les blocs du monde. Choisir un animal
  * puis POSER le fait apparaître à l'endroit visé.
  */
-export type FarmKind = 'cow' | 'chicken' | 'sheep' | 'pig';
+export type FarmKind = 'cow' | 'chicken' | 'sheep' | 'pig' | 'dog' | 'cat' | 'horse';
 /** Animaux sauvages (lapins, oiseaux) : apparaissent seuls dans la nature, jamais sauvegardés. */
 export type WildKind = 'rabbit' | 'bird';
 export type AnimalKind = FarmKind | WildKind;
 /** Animaux de la ferme (palette, sauvegarde : l'index est stocké). */
-export const ANIMAL_KINDS: readonly FarmKind[] = ['cow', 'chicken', 'sheep', 'pig'];
+// Toujours AJOUTER à la fin : l'index est écrit dans les sauvegardes.
+export const ANIMAL_KINDS: readonly FarmKind[] = ['cow', 'chicken', 'sheep', 'pig', 'dog', 'cat', 'horse'];
+/** Animaux de compagnie : suivent toujours l'enfant (et le rejoignent s'il est trop loin). */
+export const PET_KINDS: readonly FarmKind[] = ['dog', 'cat'];
+export function isPet(kind: AnimalKind): boolean {
+  return kind === 'dog' || kind === 'cat';
+}
 export const WILD_KINDS: readonly WildKind[] = ['rabbit', 'bird'];
 
 /** Premier numéro virtuel de palette (au-delà de tous les ids de blocs). */
@@ -43,6 +49,9 @@ export const ANIMALS: Record<AnimalKind, AnimalInfo> = {
   chicken: { label: 'Poule', radius: 0.25, height: 0.75, speed: 1.1, color: 0xffffff, pitch: 1.7 },
   sheep: { label: 'Mouton', radius: 0.42, height: 1.15, speed: 0.8, color: 0xf4f0e6, pitch: 0.9 },
   pig: { label: 'Cochon', radius: 0.4, height: 0.95, speed: 0.9, color: 0xf5a3b5, pitch: 0.7 },
+  dog: { label: 'Chien', radius: 0.28, height: 0.8, speed: 1.3, color: 0xc58a4a, pitch: 1.1 },
+  cat: { label: 'Chat', radius: 0.22, height: 0.65, speed: 1.2, color: 0x9a9aa6, pitch: 1.6 },
+  horse: { label: 'Cheval', radius: 0.45, height: 1.6, speed: 1.0, color: 0x8a5a36, pitch: 0.6 },
   rabbit: { label: 'Lapin', radius: 0.2, height: 0.5, speed: 1.6, color: 0xc9a27e, pitch: 1.5 },
   bird: { label: 'Oiseau', radius: 0.15, height: 0.35, speed: 1.2, color: 0x3a8dff, pitch: 2 },
 };
