@@ -315,6 +315,11 @@ export class World implements VoxelWorld {
     this.markAllDirty();
   }
 
+  /** Vrai si le point (x, y, z) est dans une échelle (le joueur y grimpe). */
+  isClimbable(x: number, y: number, z: number): boolean {
+    return this.getBlock(x, y, z) === BlockId.Ladder;
+  }
+
   /** Vrai si le bloc contenant le point (x, y, z) est de l'eau (nage du joueur, voile bleu). */
   isWater(x: number, y: number, z: number): boolean {
     return this.getBlock(x, y, z) === BlockId.Water;

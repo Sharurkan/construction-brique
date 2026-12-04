@@ -45,7 +45,11 @@ describe('blocs', () => {
     expect(BlockId.Lava).toBe(52);
     // Tabouret : meuble ajouté à la fin, après la lave.
     expect(BlockId.Stool).toBe(53);
-    expect(BLOCK_COUNT).toBe(54);
+    // Échelle et drapeaux : ajoutés à la fin.
+    expect(BlockId.Ladder).toBe(54);
+    expect(BlockId.FlagRed).toBe(55);
+    expect(BlockId.FlagGreen).toBe(58);
+    expect(BLOCK_COUNT).toBe(59);
   });
 
   it('lave : bloc plein (solide, opaque), cassable, dans la palette juste après l\'eau', () => {

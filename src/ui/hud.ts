@@ -73,6 +73,11 @@ export const BLOCK_LABELS_FR: Readonly<Record<BlockId, string>> = {
   [BlockId.Fence]: 'Barrière',
   [BlockId.Lava]: 'Lave',
   [BlockId.Stool]: 'Tabouret',
+  [BlockId.Ladder]: 'Échelle',
+  [BlockId.FlagRed]: 'Drapeau rouge',
+  [BlockId.FlagBlue]: 'Drapeau bleu',
+  [BlockId.FlagYellow]: 'Drapeau jaune',
+  [BlockId.FlagGreen]: 'Drapeau vert',
 };
 
 /** Onglets de la palette : blocs, meubles, plans (icônes seules, aria-label pour l'accessibilité). */

@@ -18,7 +18,7 @@ import { BlockId } from '../core/types';
 
 export type FurnitureKind =
   | 'bed' | 'wardrobe' | 'table' | 'chair' | 'bookshelf' | 'sofa' | 'lamp' | 'chest' | 'plant' | 'rug'
-  | 'door' | 'doorGlass' | 'trapdoor' | 'gate' | 'fence' | 'stool';
+  | 'door' | 'doorGlass' | 'trapdoor' | 'gate' | 'fence' | 'stool' | 'ladder' | 'flag';
 
 export type FurnitureColor = 'red' | 'blue' | 'yellow' | 'green';
 
@@ -66,7 +66,21 @@ const LIST: FurnitureDef[] = [
   def(BlockId.Gate, 'gate', 1, 1, 1, { solid: 'closed', openable: true }),
   def(BlockId.Fence, 'fence', 1, 1, 1),
   def(BlockId.Stool, 'stool', 1, 1, 1),
+  // Échelle : on la traverse (on grimpe dedans), barreaux contre le mur au fond de la case.
+  def(BlockId.Ladder, 'ladder', 1, 1, 1, { solid: 'never' }),
+  // Drapeaux : 2 cases de haut (mât), traversables, repérés sur la carte.
+  def(BlockId.FlagRed, 'flag', 1, 1, 2, { solid: 'never', color: 'red', material: 'soft' }),
+  def(BlockId.FlagBlue, 'flag', 1, 1, 2, { solid: 'never', color: 'blue', material: 'soft' }),
+  def(BlockId.FlagYellow, 'flag', 1, 1, 2, { solid: 'never', color: 'yellow', material: 'soft' }),
+  def(BlockId.FlagGreen, 'flag', 1, 1, 2, { solid: 'never', color: 'green', material: 'soft' }),
 ];
+
+/** Drapeaux (ordre de la palette), repérés sur la carte. */
+export const FLAGS: readonly BlockId[] = [BlockId.FlagRed, BlockId.FlagBlue, BlockId.FlagYellow, BlockId.FlagGreen];
+
+export function isFlag(id: number): boolean {
+  return id >= BlockId.FlagRed && id <= BlockId.FlagGreen;
+}
 
 /** Définition par id (undefined pour un bloc normal). */
 export const FURNITURE: Readonly<Partial<Record<BlockId, FurnitureDef>>> = Object.fromEntries(LIST.map((f) => [f.id, f]));
@@ -94,6 +108,11 @@ export const FURNITURE_PALETTE: BlockId[] = [
   BlockId.Trapdoor,
   BlockId.Gate,
   BlockId.Fence,
+  BlockId.Ladder,
+  BlockId.FlagRed,
+  BlockId.FlagBlue,
+  BlockId.FlagYellow,
+  BlockId.FlagGreen,
 ];
 
 export function isFurniture(id: number): boolean {

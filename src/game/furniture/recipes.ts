@@ -304,6 +304,27 @@ function gate(b: Builder): void {
   b.box(0.6, 0.5, -0.09, 0.68, 0.6, 0.09, 'gold_block').fixed();
 }
 
+/** Échelle : deux montants et cinq barreaux, collés au fond de la case (contre le mur, −Z). */
+function ladder(b: Builder): void {
+  const z0 = -0.5;
+  const z1 = -0.5 + 0.1;
+  b.box(-0.42, 0, z0, -0.32, 1, z1, 'log_side')
+    .box(0.32, 0, z0, 0.42, 1, z1, 'log_side');
+  for (let i = 0; i < 5; i++) {
+    const y = 0.1 + i * 0.2;
+    b.box(-0.32, y, z0 + 0.02, 0.32, y + 0.07, z1 - 0.02, 'planks', WOOD_MID);
+  }
+}
+
+/** Drapeau : socle, mât de 2 blocs et étendard de laine de couleur (vers la droite). */
+function flag(b: Builder, color: string): void {
+  const wool = COLOR_TILE[color] ?? 'wool_red';
+  b.box(-0.2, 0, -0.2, 0.2, 0.12, 0.2, 'cobblestone')
+    .box(-0.05, 0.12, -0.05, 0.05, 1.95, 0.05, 'log_side')
+    .box(-0.08, 1.95, -0.08, 0.08, 2.05, 0.08, 'gold_block')
+    .box(0.05, 1.3, -0.03, 0.75, 1.85, 0.03, wool);
+}
+
 function build(f: FurnitureDef, variant: boolean): Builder {
   const b = new Builder();
   const c = f.color ?? 'red';
@@ -324,6 +345,8 @@ function build(f: FurnitureDef, variant: boolean): Builder {
     case 'gate': gate(b); break;
     case 'fence': fence(b); break;
     case 'stool': stool(b); break;
+    case 'ladder': ladder(b); break;
+    case 'flag': flag(b, c); break;
   }
   return b;
 }

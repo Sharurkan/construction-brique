@@ -78,6 +78,13 @@ export enum BlockId {
   Lava,
   /** Tabouret (id 53) : meuble d'une case, sans dossier, on s'y assoit (voir player/seat.ts). */
   Stool,
+  /** Échelle (id 54) : meuble d'une case, contre un mur ; on y grimpe (voir player/player.ts). */
+  Ladder,
+  /** Drapeaux (ids 55 à 58) : repères de couleur, affichés sur la carte. On les traverse. */
+  FlagRed,
+  FlagBlue,
+  FlagYellow,
+  FlagGreen,
 }
 
 /** Clé de tuile dans l'atlas (ex. 'grass_top'). L'atlas final viendra du pack choisi en Phase 2. */
@@ -125,6 +132,8 @@ export interface CollisionWorld {
   isSolid(x: number, y: number, z: number): boolean;
   /** Eau au point (x, y, z) : nage du joueur. Absent = pas d'eau. */
   isWater?(x: number, y: number, z: number): boolean;
+  /** Échelle au point (x, y, z) : on y grimpe. Absent = pas d'échelle. */
+  isClimbable?(x: number, y: number, z: number): boolean;
 }
 
 export interface VoxelWorld extends CollisionWorld {

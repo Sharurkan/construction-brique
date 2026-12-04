@@ -31,12 +31,13 @@ function room(): World {
 }
 
 describe('meubles : définitions', () => {
-  it('ids 32 à 51 et 53 (tabouret), tous définis, dans la palette des meubles, jamais dans celle des blocs', () => {
+  it('ids 32 à 51, 53 (tabouret), 54 (échelle) et 55 à 58 (drapeaux), dans la palette des meubles, jamais dans celle des blocs', () => {
     const ids = Object.keys(FURNITURE).map(Number).sort((a, b) => a - b);
     expect(ids[0]).toBe(32);
-    expect(ids[ids.length - 1]).toBe(53); // tabouret (la lave, 52, n'est pas un meuble)
-    expect(ids.length).toBe(21);
-    expect(BLOCK_COUNT).toBe(54);
+    expect(ids[ids.length - 1]).toBe(58); // drapeau vert (la lave, 52, n'est pas un meuble)
+    expect(ids.length).toBe(26);
+    expect(BLOCK_COUNT).toBe(59);
+    expect([BlockId.Stool, BlockId.Ladder, BlockId.FlagRed, BlockId.FlagGreen]).toEqual([53, 54, 55, 58]);
     for (const id of ids) {
       expect(BLOCKS[id as BlockId].transparent).toBe(true); // ne cachent pas les faces voisines
       expect(PALETTE).not.toContain(id);

@@ -827,7 +827,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
     } else {
       stepTimer = STEP_INTERVAL * 0.6; // le premier pas arrive vite à la reprise
     }
-    if (wasOnGround && !player.onGround && !player.flying && !player.inWater && player.velocity.y > 0 && !quietJump) sfx('jump');
+    if (wasOnGround && !player.onGround && !player.flying && !player.inWater && !player.climbing && player.velocity.y > 0 && !quietJump) sfx('jump');
     quietJump = false;
     wasOnGround = player.onGround;
     // Eau : « plouf » à l'entrée (pas plus d'une fois par seconde), voile bleu tête sous l'eau.
