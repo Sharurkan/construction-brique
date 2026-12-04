@@ -137,7 +137,7 @@ describe('lave : rebond de l\'enfant', () => {
     expect(v).toEqual({ x: 0, y: LAVA_BOUNCE_VY, z: 0 });
   });
 
-  it('monstre dans la lave : debout dessus, ou projeté contre ; jamais en la longeant', () => {
+  it('monstre dans la lave : debout dessus, contre par le côté, ou projeté juste au-dessus', () => {
     const w = flatWorld();
     w.setBlock(10, 2, 10, BlockId.Lava);
     const b = makeBody(0.4, 1);
@@ -147,12 +147,22 @@ describe('lave : rebond de l\'enfant', () => {
     expect(monsterInLava(w, b, false)).toBe(false);
     b.x = 5.5;
     expect(monsterInLava(w, b, true)).toBe(false);
-    // Mur de lave à hauteur du corps : seulement si le monstre a été projeté.
+    // Mur de lave à hauteur du corps : brûle par le côté, même en marchant (arrêté un peu avant).
     w.setBlock(10, 3, 12, BlockId.Lava);
-    b.x = 9.58; b.z = 12.5;
+    b.x = 9.45; b.z = 12.5;
     expect(touchesLavaSide(w, b)).toBe(true);
+    expect(monsterInLava(w, b, false)).toBe(true);
+    b.x = 9.2; // à 0,4 du mur : pas de contact
     expect(monsterInLava(w, b, false)).toBe(false);
-    expect(monsterInLava(w, b, true)).toBe(true);
+    // Projeté au-dessus d'une mare au ras du sol : il y tombe ; en marchant à côté, non.
+    const w2 = flatWorld();
+    w2.setBlock(10, 2, 10, BlockId.Lava);
+    const c = makeBody(0.4, 1);
+    c.x = 10.5; c.y = 3.8; c.z = 10.5; c.onGround = false;
+    expect(monsterInLava(w2, c, true)).toBe(true);
+    expect(monsterInLava(w2, c, false)).toBe(false);
+    c.y = 4.5; // trop haut
+    expect(monsterInLava(w2, c, true)).toBe(false);
   });
 });
 

@@ -289,23 +289,47 @@ export function overlapsSolid(w: BlockWorld, x: number, y: number, z: number, r:
 }
 
 /**
- * Monstre dans la lave ? Debout SUR la lave (voir lavaUnderFeet), ou — seulement s'il a été
- * projeté (`knocked`, coup d'épée) — plaqué contre un mur de lave (boîte élargie de 0,05 au
- * niveau du corps). Un monstre qui marche le long de la lave n'y tombe donc jamais.
+ * Monstre dans la lave ? Debout SUR la lave (voir lavaUnderFeet), contre de la lave à hauteur
+ * du corps (par le côté, même en marchant), ou — s'il a été projeté (`knocked`, coup d'épée) —
+ * en passant juste au-dessus d'une mare. Marcher à côté d'une lave au ras du sol ne brûle pas.
  */
 export function monsterInLava(w: BlockWorld, b: Body, knocked: boolean): boolean {
   if (b.onGround && lavaUnderFeet(w, b.x, b.y, b.z, b.r)) return true;
-  return knocked && touchesLavaSide(w, b);
+  if (touchesLavaSide(w, b)) return true;
+  return knocked && lavaBelow(w, b, KNOCK_LAVA_REACH);
 }
 
-/** La boîte (élargie de 0,05 sur les côtés) touche-t-elle de la lave au niveau du corps ? */
+/**
+ * Hauteur max au-dessus de la lave à laquelle un monstre projeté y tombe quand même : sans ça,
+ * le coup d'épée (≈ 5 blocs de vol) le fait passer par-dessus une petite mare.
+ */
+export const KNOCK_LAVA_REACH = 1.2;
+
+/** De la lave sous le centre du monstre, à moins de `maxDrop` blocs sous ses pieds (rien de solide entre). */
+export function lavaBelow(w: BlockWorld, b: Body, maxDrop: number): boolean {
+  const top = Math.floor(b.y - 0.05);
+  const bottom = Math.floor(b.y - 0.05 - maxDrop);
+  for (let cy = top; cy >= bottom; cy--) {
+    if (w.getBlock(b.x, cy, b.z) === BlockId.Lava) return true;
+    if (w.isSolid(b.x, cy, b.z)) return false;
+  }
+  return false;
+}
+
+/**
+ * Marge latérale du contact avec la lave : moveBody refuse un pas qui entrerait dans un bloc
+ * sans coller le monstre au mur, il peut donc s'arrêter jusqu'à un pas (≈ 0,25 bloc) avant.
+ */
+const LAVA_SIDE_MARGIN = 0.3;
+
+/** La boîte (élargie de LAVA_SIDE_MARGIN sur les côtés) touche-t-elle de la lave au niveau du corps ? */
 export function touchesLavaSide(w: BlockWorld, b: Body): boolean {
-  const e = 0.05;
+  const e = LAVA_SIDE_MARGIN;
   const x1 = Math.floor(b.x + b.r + e);
-  const y1 = Math.floor(b.y + b.h - e);
+  const y1 = Math.floor(b.y + b.h - 0.05);
   const z1 = Math.floor(b.z + b.r + e);
   for (let ix = Math.floor(b.x - b.r - e); ix <= x1; ix++) {
-    for (let iy = Math.floor(b.y + e); iy <= y1; iy++) {
+    for (let iy = Math.floor(b.y + 0.05); iy <= y1; iy++) {
       for (let iz = Math.floor(b.z - b.r - e); iz <= z1; iz++) {
         if (w.getBlock(ix, iy, iz) === BlockId.Lava) return true;
       }

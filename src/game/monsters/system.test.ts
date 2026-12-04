@@ -138,6 +138,24 @@ describe('MonsterSystem', () => {
     sys.dispose();
   });
 
+  it('coup d\'épée vers la lave : pouf pour les 8 monstres, mare au ras du sol ou lave posée en hauteur', () => {
+    for (const kind of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const) {
+      for (const raised of [false, true]) {
+        const w = world();
+        w.setBlock(32, raised ? 2 : 1, 28, BlockId.Lava); // un seul bloc de lave, 2 blocs devant le monstre
+        const k = kid(); // regarde vers −Z
+        const sys = new MonsterSystem(new THREE.Scene(), atlas, w, k, () => {}, { rand: rng(), max: 1 });
+        const m = sys.debugSpawn(32.5, 2, 30.8, kind)!;
+        m.cooldown = 5;
+        run(sys, 0.1);
+        sys.strike();
+        run(sys, 3);
+        expect(sys.stats.poufs, `${kind} ${raised ? 'en hauteur' : 'au ras du sol'}`).toBe(1);
+        sys.dispose();
+      }
+    }
+  });
+
   it('courbe du coup : repos à 0, sommet à 40 %', () => {
     expect(swingCurve(-1)).toBe(0);
     expect(swingCurve(0.4)).toBeCloseTo(1);
