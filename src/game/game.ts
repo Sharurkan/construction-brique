@@ -61,6 +61,8 @@ import { PLAYER_WIDTH } from '../player/player';
 import { createSeatPose, seatKind, seatPose } from '../player/seat';
 import { SleepZs } from './sleepZs';
 import { ThirdPersonView } from './thirdPerson';
+import { BLUEPRINTS } from './blueprints/models';
+import { BlueprintPlacer, UNDO_SECONDS } from './blueprints/placer';
 
 const UNDERWATER_CLEAR = new THREE.Color(UNDERWATER_COLOR);
 /** Délai minimal entre deux rebonds sur la lave (un seul son par rebond). */
@@ -416,8 +418,57 @@ export async function startGame(app: HTMLElement): Promise<void> {
   };
 
 
+  // ---------- Plans (bâtiments tout faits) : fantôme, pose, annulation ----------
+  let undoShown = false;
+  const placer = new BlueprintPlacer({
+    world,
+    scene,
+    kid: player,
+    clearMonsters: (x0, y0, z0, x1, y1, z1) => monsters?.clearBox(x0, y0, z0, x1, y1, z1),
+    sound: (kind) => {
+      if (kind === 'place') {
+        // Son doux : le « nouveau monde » adouci, et un toc de bois.
+        fx('newWorld', { volume: 0.45, rate: 1.15 });
+        fx('place', { blockId: BlockId.Planks, rate: 0.8, volume: 0.7 });
+      } else if (kind === 'undo') fx('break', { blockId: BlockId.Planks, rate: 0.8, volume: 0.6 });
+      else if (kind === 'turn') fx('select', { rate: 1.1, volume: 0.7 });
+      else fx('click', { rate: 0.6, volume: 0.6 });
+    },
+    onUi: ({ plan, undo }) => {
+      hud?.setPlanSelected(plan);
+      hud?.setPlanMode(plan !== null);
+      if (undo !== undoShown) {
+        undoShown = undo;
+        hud?.setUndoVisible(undo, UNDO_SECONDS);
+      }
+    },
+    onWorldEdited: () => (boostRemesh = true),
+  });
+  /** Vignettes des plans : rendues une seule fois, au premier affichage de l'onglet. */
+  let planThumbsDone = false;
+  const showPlanThumbs = (): void => {
+    if (planThumbsDone || !hud) return;
+    planThumbsDone = true;
+    const h = hud;
+    // Une vignette par image (pas d'à-coup : chaque plan est posé dans un petit monde puis rendu).
+    const nextFrame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
+    void import('./blueprints/thumbs')
+      .then(async ({ renderThumbnails }) => {
+        for (let i = 0; i < BLUEPRINTS.length; i++) {
+          await nextFrame();
+          if (contextLost) { i--; continue; }
+          const [cv] = renderThumbnails(renderer, atlas, [BLUEPRINTS[i]]);
+          if (!cv) continue;
+          h.setPlanThumb(i, cv);
+          if (i === 0) h.setTabIcon('plans', cv);
+        }
+      })
+      .catch((err: unknown) => console.warn('[plans] vignettes indisponibles', err));
+  };
+
   const actions: GameActions = {
     breakBlock(repeat) {
+      if (placer.active) return; // pose d'un plan en cours : CASSER est masqué
       if (standFromAction(repeat)) return;
       const hit = target();
       if (!hit) return;
@@ -429,6 +480,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
       boostRemesh = true;
     },
     placeBlock(repeat) {
+      if (placer.active) return; // pose d'un plan en cours : POSER est masqué
       if (standFromAction(repeat)) return;
       const hit = target();
       if (!hit) return;
@@ -476,6 +528,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
           .catch((err: unknown) => console.warn('[nouveau monde] copie du monde précédent impossible', err));
       }
       seed = randomSeed();
+      placer.reset(); // plus rien à annuler dans l'ancien monde
       generateWorld(world, seed);
       const s = findSpawn(world);
       player.setSpawn(s);
@@ -524,6 +577,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
       return false;
     }
     seed = s.seed;
+    placer.reset();
     player.setSpawn(findSpawn(world));
     player.teleport(s.player.position);
     worldRenderer.rebuildAround(s.player.position, REMESH_SYNC_RADIUS);
@@ -584,6 +638,18 @@ export async function startGame(app: HTMLElement): Promise<void> {
     },
     onButtonPress: buttonClick,
     onStrike: () => strikeOrStand(),
+    plans: {
+      labels: BLUEPRINTS.map((b) => b.name),
+      onShow: showPlanThumbs,
+      onSelect: (i) => {
+        placer.select(i);
+        if (i !== null) fx('select');
+      },
+      onTurn: () => placer.turn(),
+      onConfirm: () => placer.confirm(),
+      onCancel: () => placer.cancel(),
+      onUndo: () => placer.undo(),
+    },
   });
   // Vignettes de la palette (mini-cubes avec les vraies tuiles) ; le HUD les reprend aussi
   // sur la pastille du bouton POSER.
@@ -787,7 +853,9 @@ export async function startGame(app: HTMLElement): Promise<void> {
       if (!homeVisible) monsters.update(dt);
       monsters.emit(camera);
     }
-    highlight.update(thirdPerson.active ? null : target());
+    // Plans : le fantôme suit le regard (pas pendant l'écran d'accueil) ; ↶ expire après 8 s.
+    if (!homeVisible) placer.update(now);
+    highlight.update(thirdPerson.active || placer.active ? null : target());
     particles.update(dt);
     furniture.update(dt);
     worldRenderer.update(
@@ -848,6 +916,22 @@ export async function startGame(app: HTMLElement): Promise<void> {
       get look() { return look; },
       get wearPanel() { return wearPanel; },
       openWear() { openWear(); },
+      // Plans (tests navigateur) : pose directe au coin (x, y, z) tourné de rot, annulation, état.
+      blueprints: {
+        placer,
+        ids: BLUEPRINTS.map((b) => b.id),
+        place(id: string, x: number, y: number, z: number, rot = 0) { return placer.placeAt(id, x, y, z, rot); },
+        undo() { return placer.undo(); },
+        select(id: string | null) {
+          const i = id === null ? -1 : BLUEPRINTS.findIndex((b) => b.id === id);
+          if (i >= 0) hud?.setTab('plans');
+          placer.select(i >= 0 ? i : null);
+        },
+        turn() { placer.turn(); },
+        confirm() { return placer.confirm(); },
+        get aim() { return placer.currentAim; },
+        get canUndo() { return placer.canUndo; },
+      },
     },
   });
 }
