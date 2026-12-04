@@ -261,6 +261,27 @@ export class MonsterSystem {
     for (const p of this.parts) p.life = p.max;
   }
 
+  /**
+   * Un bâtiment vient d'être posé (ou retiré) dans la boîte de cases [x0..x1] × [y0..y1] × [z0..z1]
+   * (bornes incluses) : chaque monstre qui la touche fait « pouf » (nuage, aucun dégât) et
+   * réapparaîtra un peu plus tard ailleurs, jamais dans un bloc. Renvoie le nombre de monstres.
+   */
+  clearBox(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): number {
+    let n = 0;
+    for (const m of this.monsters) {
+      if (!m.alive) continue;
+      const b = m.body;
+      if (b.x + b.r <= x0 || b.x - b.r >= x1 + 1 || b.z + b.r <= z0 || b.z - b.r >= z1 + 1) continue;
+      if (b.y + b.h <= y0 || b.y >= y1 + 1) continue;
+      this.puff(b.x, b.y + b.h / 2, b.z, 12);
+      m.alive = false;
+      m.respawn = 1.5 + this.rand() * 1.5;
+      this.stats.poufs++;
+      n++;
+    }
+    return n;
+  }
+
   /** Débogage : fait apparaître un monstre (le premier libre, sinon le plus ancien) en (x, y, z). */
   debugSpawn(x: number, y: number, z: number, kind?: MonsterKind): Monster | null {
     const m = this.monsters.find((q) => !q.alive) ?? this.monsters[0];

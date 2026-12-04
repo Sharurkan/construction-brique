@@ -156,6 +156,18 @@ describe('MonsterSystem', () => {
     }
   });
 
+  it('bâtiment posé : les monstres dans la boîte font pouf, les autres restent', () => {
+    const w = world();
+    const sys = new MonsterSystem(new THREE.Scene(), atlas, w, kid(5.5, 5.5), () => {}, { rand: rng(), max: 2 });
+    const inside = sys.debugSpawn(40.5, 2, 40.5)!;
+    const outside = sys.debugSpawn(50.5, 2, 50.5)!;
+    expect(sys.clearBox(36, 1, 36, 44, 12, 44)).toBe(1);
+    expect(inside.alive).toBe(false);
+    expect(outside.alive).toBe(true);
+    expect(sys.stats.poufs).toBe(1);
+    sys.dispose();
+  });
+
   it('courbe du coup : repos à 0, sommet à 40 %', () => {
     expect(swingCurve(-1)).toBe(0);
     expect(swingCurve(0.4)).toBeCloseTo(1);
