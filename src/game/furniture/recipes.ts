@@ -276,6 +276,17 @@ function trapdoor(b: Builder): void {
     .fixed();
 }
 
+/** Tabouret : assise « en blocs » (planches + coussin orange), quatre pieds reliés. */
+function stool(b: Builder): void {
+  b.box(-0.3, 0.4, -0.3, 0.3, 0.48, 0.3, 'planks')
+    .box(-0.26, 0.48, -0.26, 0.26, 0.54, 0.26, 'wool_orange');
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    b.box(sx * 0.22 - 0.05, 0, sz * 0.22 - 0.05, sx * 0.22 + 0.05, 0.4, sz * 0.22 + 0.05, 'planks', WOOD_DARK);
+  }
+  b.box(-0.17, 0.16, -0.24, 0.17, 0.21, -0.2, 'planks', WOOD_DARK) // barreaux
+    .box(-0.17, 0.16, 0.2, 0.17, 0.21, 0.24, 'planks', WOOD_DARK);
+}
+
 function fence(b: Builder): void {
   b.box(-0.09, 0, -0.09, 0.09, 1.0, 0.09, 'log_side')
     .box(-0.09, 1.0, -0.09, 0.09, 1.04, 0.09, 'log_top')
@@ -312,6 +323,7 @@ function build(f: FurnitureDef, variant: boolean): Builder {
     case 'trapdoor': trapdoor(b); break;
     case 'gate': gate(b); break;
     case 'fence': fence(b); break;
+    case 'stool': stool(b); break;
   }
   return b;
 }
