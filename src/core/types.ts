@@ -209,6 +209,8 @@ export interface SavedWorld {
   player: PlayerState;
   selected: BlockId;
   savedAt: number;
+  /** « Maison » (dernier lit où l'on s'est couché), cible du bouton maison de la carte. Absent = point d'apparition. */
+  home?: { x: number; y: number; z: number };
 }
 
 export interface SaveStore {

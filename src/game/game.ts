@@ -54,6 +54,7 @@ import { loadLook, saveLook } from './look/store';
 import { CREDITS_TEXT } from './credits';
 import { DebugOverlay } from './debug';
 import { PixelRatioAdjuster } from './pixelRatio';
+import { WorldMap } from './map/map';
 import { createGameSky } from './sky/sky';
 import { UNDERWATER_COLOR, UnderwaterTint } from './underwater';
 import { loadMode, saveMode, type GameMode } from './mode';
@@ -241,6 +242,10 @@ export async function startGame(app: HTMLElement): Promise<void> {
   const spawn = findSpawn(world);
   const player = new Player(spawn);
   player.setSpawn(spawn);
+  /** Point d'apparition du monde courant (maison par défaut). */
+  let spawnPoint = spawn;
+  /** Maison : dernier lit où l'enfant s'est couché (null = point d'apparition). */
+  let home: { x: number; y: number; z: number } | null = restored?.home ? { ...restored.home } : null;
   player.setBounds({ minX: 0, maxX: world.sizeX, minZ: 0, maxZ: world.sizeZ });
   // Plafond de vol : un peu au-dessus du monde (au-delà, on ne voit plus que le ciel).
   player.setVerticalBounds({ maxY: world.sizeY + FLY_CEILING_MARGIN });
@@ -276,6 +281,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
     },
     selected,
     savedAt: Date.now(),
+    ...(home ? { home: { ...home } } : {}),
   });
   function exitSpot(): { x: number; y: number; z: number } {
     const out = { x: 0, y: 0, z: 0 };
@@ -382,6 +388,11 @@ export async function startGame(app: HTMLElement): Promise<void> {
     if (kind === 'sit' && world.isSolid(pose.cx, pose.cy + 1, pose.cz)) return false;
     const wasFlying = player.flying;
     player.sit(pose);
+    if (pose.lying) {
+      // Se coucher dans un lit en fait la « maison » (bouton maison de la carte).
+      home = exitSpot();
+      autosave.markDirty();
+    }
     if (wasFlying) setFlyingUi();
     fx('place', { blockId: BlockId.WoolWhite, rate: pose.lying ? 0.7 : 0.85, volume: 0.6 });
     return true;
@@ -542,6 +553,8 @@ export async function startGame(app: HTMLElement): Promise<void> {
       generateWorld(world, seed);
       const s = findSpawn(world);
       player.setSpawn(s);
+      spawnPoint = s;
+      home = null;
       player.teleport(s);
       worldRenderer.rebuildAround(s, REMESH_SYNC_RADIUS);
       monsters?.reset();
@@ -585,7 +598,9 @@ export async function startGame(app: HTMLElement): Promise<void> {
     const s = shiftSaved(saved, shift);
     seed = s.seed;
     placer.reset();
-    player.setSpawn(findSpawn(world));
+    spawnPoint = findSpawn(world);
+    player.setSpawn(spawnPoint);
+    home = s.home ? { ...s.home } : null;
     player.teleport(s.player.position);
     worldRenderer.rebuildAround(s.player.position, REMESH_SYNC_RADIUS);
     monsters?.reset();
@@ -684,6 +699,27 @@ export async function startGame(app: HTMLElement): Promise<void> {
   for (const [id, url] of furnitureIcons) hud.setBlockIcon(id, url);
   const chair = furnitureIcons.get(BlockId.ChairRed);
   if (chair) hud.setTabIcon('furniture', chair);
+
+  // ---------- Carte (petite carte, grande carte, aller à la maison / à un drapeau) ----------
+  /** Point libre (pieds et tête hors des blocs pleins) en montant à partir de `t`. */
+  const freeSpot = (t: { x: number; y: number; z: number }): { x: number; y: number; z: number } => {
+    let y = Math.max(1, Math.floor(t.y));
+    while (y < world.sizeY + 2 && (world.isSolid(t.x, y, t.z) || world.isSolid(t.x, y + 1, t.z))) y++;
+    return { x: t.x, y, z: t.z };
+  };
+  const worldMap = new WorldMap(document.body, {
+    world,
+    player: () => ({ x: player.state.position.x, z: player.state.position.z, yaw: player.state.yaw }),
+    home: () => home ?? spawnPoint,
+    onTap: () => fx('click'),
+    onOpen: () => hud?.releaseAllPresses(),
+    onTeleport: (t) => {
+      placer.cancel();
+      player.teleport(freeSpot(t));
+      fx('newWorld', { volume: 0.5, rate: 1.3 });
+      autosave.markDirty('player');
+    },
+  });
 
   const debugOverlay = debug
     ? new DebugOverlay(document.body, renderer, worldRenderer.stats, () => {
@@ -873,6 +909,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
     }
     // Plans : le fantôme suit le regard (pas pendant l'écran d'accueil) ; ↶ expire après 8 s.
     if (!homeVisible) placer.update(now);
+    worldMap.update(now);
     highlight.update(thirdPerson.active || placer.active ? null : target());
     particles.update(dt);
     furniture.update(dt);
@@ -919,7 +956,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
 
   // Accès console (débogage, tests navigateur) : seulement avec ?debug ou en développement.
   if (debug || import.meta.env.DEV) Object.assign(window, {
-    __game: { world, player, hud, input, actions, furniture, autosave, store, sound, renderer, worldRenderer, scene, camera, credits, get seed() { return seed; }, get selected() { return selected; },
+    __game: { world, player, hud, input, actions, furniture, autosave, store, sound, renderer, worldRenderer, scene, camera, credits, worldMap, get home() { return home; }, get seed() { return seed; }, get selected() { return selected; },
       // Mode monstres (tests navigateur) : système courant (null en mode calme), mode, bascule.
       get monsters() { return monsters; },
       get mode() { return mode; },

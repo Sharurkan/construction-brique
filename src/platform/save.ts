@@ -65,6 +65,10 @@ export function validateSavedWorld(raw: unknown): SavedWorld | null {
     if (!isFiniteNumber(o.seed)) return null;
     if (!isFiniteNumber(o.selected) || !Number.isInteger(o.selected) || o.selected < 0 || o.selected > 255) return null;
     const savedAt = isFiniteNumber(o.savedAt) ? o.savedAt : 0;
+    const h = o.home as { x?: unknown; y?: unknown; z?: unknown } | undefined;
+    const home = h && typeof h === 'object' && isFiniteNumber(h.x) && isFiniteNumber(h.y) && isFiniteNumber(h.z)
+      ? { x: h.x, y: h.y, z: h.z }
+      : undefined;
     return {
       version: SAVE_VERSION,
       sizeX: o.sizeX,
@@ -76,6 +80,7 @@ export function validateSavedWorld(raw: unknown): SavedWorld | null {
       player,
       selected: o.selected,
       savedAt,
+      ...(home ? { home } : {}),
     };
   } catch {
     return null;

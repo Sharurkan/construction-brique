@@ -52,5 +52,10 @@ export function loadSavedInto(world: World, saved: SavedWorld): { dx: number; dz
 export function shiftSaved(saved: SavedWorld, shift: { dx: number; dz: number }): SavedWorld {
   if (shift.dx === 0 && shift.dz === 0) return saved;
   const p = saved.player.position;
-  return { ...saved, player: { ...saved.player, position: { x: p.x + shift.dx, y: p.y, z: p.z + shift.dz } } };
+  const h = saved.home;
+  return {
+    ...saved,
+    player: { ...saved.player, position: { x: p.x + shift.dx, y: p.y, z: p.z + shift.dz } },
+    ...(h ? { home: { x: h.x + shift.dx, y: h.y, z: h.z + shift.dz } } : {}),
+  };
 }
