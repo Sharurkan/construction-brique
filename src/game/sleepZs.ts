@@ -57,7 +57,7 @@ export class SleepZs {
     scene.add(this.group);
   }
 
-  /** `head` : position de la tête (œil) ; `yaw` : regard (les Z montent un peu vers les pieds). */
+  /** `head` : position de la tête (œil) ; `yaw` : orientation du lit (les Z montent un peu vers les pieds). */
   update(dt: number, lying: boolean, head: { x: number; y: number; z: number }, yaw: number): void {
     this.group.visible = lying;
     if (!lying) {
@@ -71,8 +71,8 @@ export class SleepZs {
       const t = ((this.time / RISE_TIME + i / COUNT) % 1 + 1) % 1;
       const s = this.sprites[i];
       const sway = Math.sin((t + i) * Math.PI * 2) * 0.12;
-      s.position.set(head.x + fx + sway, head.y + 0.35 + t * RISE_HEIGHT, head.z + fz - sway * 0.5);
-      const size = 0.14 + t * 0.14;
+      s.position.set(head.x + fx + sway, head.y + 0.7 + t * RISE_HEIGHT, head.z + fz - sway * 0.5);
+      const size = 0.08 + t * 0.1;
       s.scale.set(size, size, 1);
       // Apparaît vite, s'efface en haut.
       (s.material as THREE.SpriteMaterial).opacity = Math.min(1, t * 6) * (1 - t);

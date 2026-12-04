@@ -682,7 +682,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
     const seat = player.seat;
     if (wasSeated && !seat) fx('select', { rate: 0.9, volume: 0.5 });
     wasSeated = !!seat;
-    sleepZs.update(dt, !!seat?.lying && !homeVisible, player.getEyePositionInto(eyePos), player.state.yaw);
+    sleepZs.update(dt, !!seat?.lying && !homeVisible, player.getEyePositionInto(eyePos), seat ? seat.yaw : 0);
 
     // Sauvegarde si le joueur a bougé (toutes les ~5 s).
     moveSaveTimer += dt;

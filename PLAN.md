@@ -37,6 +37,7 @@ Dépôt : `Sharurkan/construction-brique` → https://sharurkan.github.io/constr
 - [x] **Point d'arrêt** : choix fait : T1 Kenney Voxel Pack, S1 sons Kenney, I1 Kenney Mobile Controls (+ Kenney Game Icons pour les manques), P1 Andika.
 - [x] Phase 2 (parallèle) : intégration assets + CREDITS.md + écran crédits · sons · réglages perf · tests (unitaires + viewport tablette) · relecture par un agent tiers.
 - [x] Mode monstres (choix à l'accueil, calme par défaut) : 8 monstres en pavés, épée + bouton FRAPPER, bloc lave (id 52) qui fait rebondir, tests Vitest (`src/game/monsters/`).
+- [x] S'asseoir / se coucher : POSER sur chaise, canapé, tabouret (id 53) ou lit ; on se relève en bougeant, en sautant, par POSER, poussé, en vol ou si le meuble casse (`src/player/seat.ts`, tests Vitest).
 - [ ] Phase 3 : premier push (avec accord), déploiement Pages, vérif chargement + installation, test tablette.
 
 ## Règles
