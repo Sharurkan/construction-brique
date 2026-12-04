@@ -56,6 +56,7 @@ import { renderModeIcons } from './monsters/icons';
 import { PLAYER_WIDTH } from '../player/player';
 import { createSeatPose, seatKind, seatPose } from '../player/seat';
 import { SleepZs } from './sleepZs';
+import { ThirdPersonView } from './thirdPerson';
 
 const UNDERWATER_CLEAR = new THREE.Color(UNDERWATER_COLOR);
 /** Délai minimal entre deux rebonds sur la lave (un seul son par rebond). */
@@ -382,8 +383,25 @@ export async function startGame(app: HTMLElement): Promise<void> {
     return world.placeFurniture(x, y, z, selected, rot, variant, (cx, cy, cz) => player.wouldIntersectPlayer(cx, cy, cz));
   };
 
+  /**
+   * Assis / couché (vue 3e personne, sans croix de visée) : CASSER et POSER relèvent l'enfant.
+   * Le bouton maintenu ne casse / ne pose rien ensuite tant qu'il n'est pas relâché.
+   */
+  let standLatch = false;
+  const standFromAction = (repeat: boolean | undefined): boolean => {
+    if (!repeat) standLatch = false;
+    else if (standLatch) return true;
+    if (!player.seat) return false;
+    if (!repeat) {
+      player.standUp(world);
+      standLatch = true;
+    }
+    return true;
+  };
+
   const actions: GameActions = {
-    breakBlock() {
+    breakBlock(repeat) {
+      if (standFromAction(repeat)) return;
       const hit = target();
       if (!hit) return;
       const [x, y, z] = hit.block;
@@ -394,6 +412,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
       boostRemesh = true;
     },
     placeBlock(repeat) {
+      if (standFromAction(repeat)) return;
       const hit = target();
       if (!hit) return;
       // Viser une porte, une trappe, un portillon, une armoire, un coffre : POSER l'ouvre / le ferme
@@ -629,6 +648,9 @@ export async function startGame(app: HTMLElement): Promise<void> {
   const bounce = { x: 0, y: 0, z: 0 };
   let wasSeated = false;
   const sleepZs = new SleepZs(scene);
+  // Vue 3e personne assis / couché (mannequin créé au premier siège seulement).
+  const thirdPerson = new ThirdPersonView(scene, atlas, world);
+  let reticleShown = true;
   const eyePos = { x: 0, y: 0, z: 0 };
 
   const frame = (now: number): void => {
@@ -641,9 +663,18 @@ export async function startGame(app: HTMLElement): Promise<void> {
     if (pr) renderer.setPixelRatio(pr);
 
     // Écran d'accueil rouvert en cours de partie : le monde est en pause derrière.
-    if (!homeVisible) player.update(dt, input.state, world);
+    if (!homeVisible) {
+      // Assis / couché : glisser fait tourner la caméra 3e personne (le regard est consommé).
+      thirdPerson.takeLook(player.seat, input.state.look);
+      player.update(dt, input.state, world);
+    }
     input.consumeLook();
     player.applyToCamera(camera);
+    thirdPerson.update(homeVisible ? 0 : dt, player.seat, player.state.position, player.state.yaw, camera);
+    if (reticleShown === thirdPerson.active) {
+      reticleShown = !thirdPerson.active;
+      hud?.setReticleVisible(reticleShown);
+    }
 
     // Sons de pas et de saut.
     const p = player.state.position;
@@ -701,7 +732,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
       if (!homeVisible) monsters.update(dt);
       monsters.emit(camera);
     }
-    highlight.update(target());
+    highlight.update(thirdPerson.active ? null : target());
     particles.update(dt);
     furniture.update(dt);
     worldRenderer.update(
@@ -726,7 +757,8 @@ export async function startGame(app: HTMLElement): Promise<void> {
         sky?.render(renderer, camera);
       }
       renderer.render(scene, camera);
-      monsters?.renderHand(renderer, camera);
+      // Épée en main : 1re personne seulement.
+      if (!thirdPerson.active) monsters?.renderHand(renderer, camera);
     }
     debugOverlay?.frame();
   };
@@ -752,6 +784,8 @@ export async function startGame(app: HTMLElement): Promise<void> {
       setMode(m: GameMode) { mode = m; saveMode(m); applyMode(); },
       // S'asseoir / se coucher (tests navigateur) : pose actuelle (null debout), siège en (x, y, z).
       get seat() { return player.seat; },
+      // Vue 3e personne (assis / couché) : orbite, distance, transition.
+      thirdPerson,
       sit(x: number, y: number, z: number) { return useSeat(x, y, z); },
       standUp() { player.standUp(world); },
       showHome,

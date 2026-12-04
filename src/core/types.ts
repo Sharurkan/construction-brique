@@ -160,7 +160,8 @@ export interface PlayerState {
 
 /** Actions déclenchées par l'interface (boutons, palette). */
 export interface GameActions {
-  breakBlock(): void;
+  /** CASSER. `repeat` = répétition automatique du bouton maintenu (optionnel). */
+  breakBlock(repeat?: boolean): void;
   /**
    * POSER, ou ouvrir / fermer la porte, le coffre… visé. `repeat` = répétition automatique du
    * bouton maintenu : elle n'ouvre ni ne ferme rien (une porte ne claque pas en boucle).
