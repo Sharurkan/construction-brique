@@ -43,7 +43,11 @@ import { applyUiAssets } from './uiAssets';
 import { SOUNDS } from '../assets/manifest';
 import { BlockHighlight } from './highlight';
 import { BreakParticles } from './particles';
-import { CreditsPanel, isStartScreenVisible, setStartScreenModeIcons, showNoWebGlScreen, showStartScreen } from './screens';
+import { CreditsPanel, isStartScreenVisible, setStartScreenModeIcons, setStartScreenWearIcon, showNoWebGlScreen, showStartScreen } from './screens';
+import type { Look } from './look/look';
+import type { LookPanelHandle } from './look/panel';
+import { renderLookPortrait } from './look/preview';
+import { loadLook, saveLook } from './look/store';
 import { CREDITS_TEXT } from './credits';
 import { DebugOverlay } from './debug';
 import { PixelRatioAdjuster } from './pixelRatio';
@@ -128,6 +132,10 @@ export async function startGame(app: HTMLElement): Promise<void> {
   let mode: GameMode = loadMode();
   let playing = false;
   let applyMode = (): void => {};
+  // Tenue du personnage : même principe (localStorage « cb-look »). Le panneau est branché plus
+  // bas, une fois l'atlas chargé (avant, le bouton « tenue » ne fait rien).
+  let look: Look = loadLook();
+  let openWear = (): void => {};
   const startOptions = {
     mode,
     onModeChange: (m: GameMode): void => {
@@ -136,6 +144,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
       sound.unlock();
       sound.play('select');
     },
+    onWear: (): void => openWear(),
   };
   const startScreen = showStartScreen(
     document.body,
@@ -205,6 +214,8 @@ export async function startGame(app: HTMLElement): Promise<void> {
   const furniture = new FurnitureRenderer(world, scene, atlas);
   // Vignettes 3D des boutons de mode (fleur, Gloup) : rendues une fois, tout est libéré aussitôt.
   if (tiles) setStartScreenModeIcons(renderModeIcons(renderer, atlas));
+  // Portrait du personnage choisi (bouton « tenue ») : même principe, refait après chaque panneau.
+  if (tiles) setStartScreenWearIcon(renderLookPortrait(renderer, atlas, look));
 
   // ---------- Ciel en blocs (décor, 1re passe de rendu : voir sky/sky.ts) ----------
   // `?nosky` : ciel uni d'avant (comparaison de perf).
@@ -655,12 +666,50 @@ export async function startGame(app: HTMLElement): Promise<void> {
   let wasSeated = false;
   const sleepZs = new SleepZs(scene);
   // Vue 3e personne assis / couché (mannequin créé au premier siège seulement).
-  const thirdPerson = new ThirdPersonView(scene, atlas, world);
+  const thirdPerson = new ThirdPersonView(scene, atlas, world, look);
   let reticleShown = true;
   const eyePos = { x: 0, y: 0, z: 0 };
 
+  // ---------- Panneau « tenue » (écran d'accueil) ----------
+  // Module chargé et panneau créé au premier appui ; tout est libéré à la fermeture.
+  let wearPanel: LookPanelHandle | null = null;
+  let wearLoading = false;
+  const setLook = (l: Look): void => {
+    look = l;
+    saveLook(l);
+    thirdPerson.setLook(l);
+  };
+  openWear = (): void => {
+    if (wearPanel || wearLoading) return;
+    wearLoading = true;
+    sound.unlock();
+    sound.play('select');
+    import('./look/panel')
+      .then(({ openLookPanel }) => {
+        // L'écran d'accueil a pu disparaître pendant le chargement : on n'ouvre plus rien.
+        if (!document.querySelector('.cb-start:not(.is-leaving)')) return;
+        wearPanel = openLookPanel(document.body, {
+          atlas,
+          look,
+          onChange: setLook,
+          onTap: () => sound.play('select'),
+          onClose: (l) => {
+            wearPanel = null;
+            setLook(l);
+            last = performance.now();
+            if (tiles) setStartScreenWearIcon(renderLookPortrait(renderer, atlas, l));
+          },
+        });
+      })
+      .catch((err: unknown) => console.warn('[tenue] panneau indisponible', err))
+      .finally(() => (wearLoading = false));
+  };
+
   const frame = (now: number): void => {
     raf = requestAnimationFrame(frame);
+    // Panneau « tenue » ouvert (sur l'écran d'accueil, qui cache le monde) : le jeu ne dessine
+    // rien, seul l'aperçu du panneau tourne.
+    if (wearPanel) return;
     const frameMs = now - last;
     const dt = Math.min(Math.max(frameMs / 1000, 0), MAX_FRAME_DT);
     last = now;
@@ -795,6 +844,10 @@ export async function startGame(app: HTMLElement): Promise<void> {
       sit(x: number, y: number, z: number) { return useSeat(x, y, z); },
       standUp() { player.standUp(world); },
       showHome,
+      // Tenue du personnage (tests navigateur) : choix courant, panneau ouvert ou non.
+      get look() { return look; },
+      get wearPanel() { return wearPanel; },
+      openWear() { openWear(); },
     },
   });
 }

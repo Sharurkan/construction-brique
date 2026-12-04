@@ -1,5 +1,6 @@
 /**
- * Démo PERSONNALISATION DU PERSONNAGE (rien n'est intégré au jeu : src/ n'est que lu).
+ * Démo PERSONNALISATION DU PERSONNAGE (le mannequin, les icônes et la mémorisation sont ceux du jeu :
+ * src/game/look/ ; le jeu a son propre panneau, src/game/look/panel.ts).
  *
  * Le mannequin de l'enfant (mêmes proportions et mêmes poses que le jeu) habillé d'une tenue au
  * choix, couleurs par zone, cheveux, peau, moustache, lunettes. Aperçu sur un socle qui tourne
@@ -19,25 +20,21 @@ import { BoxBatch } from '../src/game/monsters/box-batch';
 import { emitFlower, emitMonster, makePose } from '../src/game/monsters/models';
 import {
   GLASSES, HAIR_COLORS, OUTFITS, OUTFIT_BY_ID, PALETTE, SKIN_TONES, STACHES,
-  defaultLook, emitLookLying, emitLookSitting, emitLookStanding, lookColors, parseLook,
-  type GlassesId, type Look, type OutfitId, type StacheId,
-} from './skins/look';
+  defaultLook, dress, emitLookSitting, emitLookStanding, lookColors,
+  type DressedLook, type GlassesId, type Look, type OutfitId, type StacheId,
+} from '../src/game/look/look';
 import {
   DICE_ICON, HOME_ICON, PLAY_ICON, POSES, css, glassesIcon, hairIcon, poseIcon, skinIcon, stacheIcon, zoneIcon, type PoseId,
-} from './skins/icons';
+} from '../src/game/look/icons';
+import { emitLookScene } from '../src/game/look/preview';
+import { loadLook as loadStoredLook, saveLook as storeLook } from '../src/game/look/store';
 
-const STORE = 'cb-look';
 const params = new URLSearchParams(location.search);
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 // ---------- État ----------
 function loadLook(): Look {
-  if (params.has('reset')) return defaultLook();
-  try {
-    return parseLook(JSON.parse(localStorage.getItem(STORE) ?? 'null'));
-  } catch {
-    return defaultLook();
-  }
+  return params.has('reset') ? defaultLook() : loadStoredLook();
 }
 const look = loadLook();
 const qOutfit = params.get('outfit');
@@ -46,11 +43,7 @@ if (STACHES.includes(params.get('stache') as StacheId)) look.stache = params.get
 if (GLASSES.includes(params.get('glasses') as GlassesId)) look.glasses = params.get('glasses') as GlassesId;
 
 function saveLook(): void {
-  try {
-    localStorage.setItem(STORE, JSON.stringify(look));
-  } catch {
-    /* stockage indisponible : tant pis */
-  }
+  storeLook(look);
 }
 
 type Tab = 0 | 1 | 2 | 3 | 'hair' | 'skin' | 'stache' | 'glasses';
@@ -107,38 +100,13 @@ const endDrag = (): void => {
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
 
-/** Socle (octogone d'herbe), siège ou lit selon la pose, puis le personnage. */
-function emitScene(b: BoxBatch, l: Look, p: PoseId, t: number, cheer: number, socle = true): void {
-  const R = 0.95;
-  if (socle) for (const a of [0, Math.PI / 6, Math.PI / 3]) {
-    b.push().rotY(a);
-    b.box(-R, -0.32, -R, R, -0.06, R, 'dirt');
-    b.box(-R, -0.06, -R, R, 0, R, 'grass_top');
-    b.pop();
-  }
-  if (p === 'sit') {
-    const seatH = 0.46;
-    b.push().translate(0, 0, -0.1);
-    b.box(-0.3, 0, -0.28, 0.3, seatH - 0.06, 0.26, 'planks');
-    b.box(-0.32, seatH - 0.06, -0.3, 0.32, seatH, 0.28, 'wool_white', 0xff7ab8);
-    b.translate(0, 0, -0.02);
-    emitLookSitting(b, l, seatH, t);
-    b.pop();
-  } else if (p === 'lie') {
-    const top = 0.36;
-    b.push().translate(0, 0, -0.65);
-    b.box(-0.42, 0, -0.42, 0.42, top - 0.1, 1.72, 'planks');
-    b.box(-0.4, top - 0.1, -0.4, 0.4, top, 1.7, 'wool_white', 0xf6f4ee);
-    b.box(-0.39, top, 0.45, 0.39, top + 0.05, 1.7, 'wool_white', 0x7fb6ea);
-    b.box(-0.3, top, -0.38, 0.3, top + 0.07, -0.02, 'wool_white', 0xffffff);
-    b.translate(0, top + 0.2, 0);
-    emitLookLying(b, l, t);
-    b.pop();
-  } else {
-    const walk = p === 'walk';
-    emitLookStanding(b, l, { walk: walkPhase, speed: walk ? 1 : 0, cheer }, t);
-  }
+/** Socle, siège ou lit selon la pose, puis le personnage (même scène que le panneau du jeu). */
+function emitScene(b: BoxBatch, l: Look | DressedLook, p: PoseId, t: number, cheer: number, socle = true): void {
+  emitLookScene(b, 'ctx' in l ? l : dress(l), p, t, cheer, walkPhase, socle);
 }
+
+/** Choix actuel habillé (refait à chaque changement). */
+let dressed = dress(look);
 
 let lastT = 0;
 function frame(now: number): void {
@@ -162,7 +130,7 @@ function frame(now: number): void {
     });
   } else {
     batch.push().rotY(spin);
-    emitScene(batch, look, pose, t, cheer);
+    emitScene(batch, dressed, pose, t, cheer);
     batch.pop();
   }
   batch.end(t);
@@ -207,7 +175,7 @@ function outfitShot(id: OutfitId): string {
   const l: Look = { ...look, outfit: id };
   return shot((b) => {
     b.rotY(0.45);
-    emitLookStanding(b, l, STILL, 0.4);
+    emitLookStanding(b, dress(l), STILL, 0.4);
   }, [0, 1.2, 3.9], [0, 1.02, 0]);
 }
 
@@ -225,21 +193,21 @@ function renderInfo(): void {
   const bare: Look = { ...look, stache: 'none', glasses: 'none' };
   const rows = OUTFITS.map((o) => {
     const l: Look = { ...bare, outfit: o.id, colors: {} };
-    const n = countBoxes((b) => emitLookStanding(b, l, STILL, 0));
+    const n = countBoxes((b) => emitLookStanding(b, dress(l), STILL, 0));
     return `<tr class="${o.id === look.outfit ? 'on' : ''}"><td>${o.name}</td><td class="n">${n}</td></tr>`;
   }).join('');
-  const cur = countBoxes((b) => emitLookStanding(b, look, STILL, 0));
-  const sit = countBoxes((b) => emitLookSitting(b, look, 0.46, 0));
+  const cur = countBoxes((b) => emitLookStanding(b, dressed, STILL, 0));
+  const sit = countBoxes((b) => emitLookSitting(b, dressed, 0.46, 0));
   const scene = countBoxes((b) => emitScene(b, look, pose, 0, 0));
-  const stache = Object.fromEntries(STACHES.map((s) => [s, countBoxes((b) => emitLookStanding(b, { ...bare, outfit: look.outfit, stache: s }, STILL, 0))]));
+  const stache = Object.fromEntries(STACHES.map((s) => [s, countBoxes((b) => emitLookStanding(b, dress({ ...bare, outfit: look.outfit, stache: s }), STILL, 0))]));
   const base = stache.none;
-  const glasses = GLASSES.map((g) => countBoxes((b) => emitLookStanding(b, { ...bare, outfit: look.outfit, glasses: g }, STILL, 0)) - base);
+  const glasses = GLASSES.map((g) => countBoxes((b) => emitLookStanding(b, dress({ ...bare, outfit: look.outfit, glasses: g }), STILL, 0)) - base);
   info.innerHTML =
     `<b>Pavés par tenue</b> (debout, sans moustache ni lunettes)<table>${rows}</table>` +
     `<div>Choix actuel : <b>${cur}</b> debout, <b>${sit}</b> assis · scène affichée : ${scene} pavés, 1 InstancedMesh, 1 appel de dessin</div>` +
     `<div>Moustache : +${stache.small - base} / +${stache.round - base} / +${stache.handlebar - base} / +${stache.gaulish - base} · ` +
     `lunettes : +${glasses[1]} / +${glasses[2]}</div>` +
-    `<div class="note">Le jeu réserve 40 pavés au mannequin (src/game/thirdPerson.ts) : à porter à ~96 si on intègre.</div>`;
+    `<div class="note">Le jeu réserve THIRD_PERSON_CAPACITY = 96 pavés au mannequin (src/game/thirdPerson.ts, vérifié par thirdPerson.test.ts).</div>`;
 }
 
 // ---------- Interface ----------
@@ -256,6 +224,7 @@ function pick(cls: string, checked: boolean, label: string, html: string, onClic
 }
 
 function changed(cheer = true): void {
+  dressed = dress(look);
   saveLook();
   if (cheer) cheerT = 0.7;
   renderAll();
@@ -364,7 +333,7 @@ function renderAll(): void {
   // Bouton « tenue » de l'accueil : portrait (tête et épaules), plus lisible qu'en pied à cette taille.
   if (wear && thumbs) wear.src = shot((b) => {
     b.rotY(0.35);
-    emitLookStanding(b, look, STILL, 0.4);
+    emitLookStanding(b, dressed, STILL, 0.4);
   }, [0, 1.5, 2.3], [0, 1.45, 0]);
 }
 

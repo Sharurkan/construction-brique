@@ -51,7 +51,36 @@ export interface StartScreenOptions {
   mode?: StartMode;
   /** Appelé quand l'enfant choisit un mode (avant « jouer »). */
   onModeChange?: (mode: StartMode) => void;
+  /** Bouton rond « tenue » (portrait du personnage) sous les modes : ouvre le panneau de tenue. */
+  onWear?: () => void;
 }
+
+/** Portrait 3D du personnage choisi (bouton « tenue ») ; icône de secours tant qu'il manque. */
+let wearIcon: string | undefined;
+
+/** Installe le portrait du bouton « tenue » (écran affiché maintenant et futurs). */
+export function setStartScreenWearIcon(url: string | undefined): void {
+  if (!url) return;
+  wearIcon = url;
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('.cb-wear')) applyWearIcon(btn);
+}
+
+function applyWearIcon(btn: HTMLButtonElement): void {
+  if (!wearIcon) return;
+  const img = document.createElement('img');
+  img.alt = '';
+  img.draggable = false;
+  img.src = wearIcon;
+  btn.replaceChildren(img);
+}
+
+/** Petit bonhomme en salopette (secours du bouton « tenue »). */
+const WEAR_ICON = svg(
+  '<rect x="16" y="4" width="16" height="15" rx="2" fill="#ffd3ad"/><rect x="15" y="3" width="18" height="6" fill="#ff9a1f"/>' +
+    '<rect x="13" y="20" width="22" height="14" fill="#f6f4ee"/><rect x="16" y="26" width="16" height="10" fill="#7fb6ea"/>' +
+    '<rect x="16" y="36" width="7" height="9" fill="#7fb6ea"/><rect x="25" y="36" width="7" height="9" fill="#7fb6ea"/>' +
+    '<rect x="19" y="10" width="3" height="4" fill="#2a2238"/><rect x="26" y="10" width="3" height="4" fill="#2a2238"/>',
+);
 
 /** Mini-rendus 3D des modèles (fleur, Gloup) : remplacent les icônes de secours. */
 const modeIcons: Partial<Record<StartMode, string>> = {};
@@ -120,6 +149,21 @@ export function showStartScreen(parent: HTMLElement, onPlay: () => void, opts: S
     }
     sync();
     col.appendChild(row);
+  }
+
+  // Tenue : bouton rond plus petit, toujours plein (ce n'est pas un choix exclusif).
+  if (opts.onWear) {
+    const wear = document.createElement('button');
+    wear.type = 'button';
+    wear.className = 'cb-wear';
+    wear.setAttribute('aria-label', 'Tenue du personnage');
+    wear.innerHTML = WEAR_ICON;
+    applyWearIcon(wear);
+    wear.addEventListener('click', (e) => {
+      e.preventDefault();
+      opts.onWear?.();
+    });
+    col.appendChild(wear);
   }
 
   let done = false;

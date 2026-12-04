@@ -1,0 +1,114 @@
+/* Panneau « tenue » (src/game/look/panel.ts) : reprend la démo demos/skins.html validée. */
+.cb-look {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 664px;
+  font-family: 'Andika', system-ui, sans-serif;
+  color: #1d2b3a;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cb-look button { font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cb-look svg, .cb-look img { display: block; pointer-events: none; -webkit-user-drag: none; }
+.cb-look-stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 118%, #b9f08a 0 24%, transparent 24.5%),
+    linear-gradient(180deg, #4fb2ff 0%, #7ec8ff 60%, #b8e2ff 100%);
+}
+.cb-look-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.cb-look-panel {
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  box-sizing: border-box;
+  padding: 14px 14px 18px;
+  background: #fffdf6;
+  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.15);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cb-look-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.cb-look-sep { flex: none; height: 3px; border-radius: 2px; background: #efe6cf; }
+
+/* Grosses vignettes : >= 64 px, choix cerclé de jaune (comme les modes de l'écran d'accueil). */
+.cb-look-pick {
+  box-sizing: border-box;
+  width: 72px;
+  height: 72px;
+  padding: 3px;
+  border-radius: 18px;
+  border: 4px solid #fff;
+  background: #eef6ff;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.16), 0 6px 12px rgba(0, 0, 0, 0.12);
+  display: grid;
+  place-items: center;
+  transition: transform 100ms ease-out;
+}
+.cb-look-pick:active { transform: translateY(3px) scale(0.92); }
+.cb-look-pick[aria-checked='true'] {
+  box-shadow: 0 0 0 5px #ffc61a, 0 4px 0 rgba(0, 0, 0, 0.16), 0 6px 12px rgba(0, 0, 0, 0.12);
+  transform: scale(1.04);
+}
+.cb-look-pick svg, .cb-look-pick img { width: 100%; height: 100%; }
+.cb-look-outfit { width: 74px; height: 74px; background: linear-gradient(180deg, #bfe4ff, #e9f6ff); padding: 0; overflow: hidden; }
+.cb-look-tab { width: 66px; height: 66px; border-radius: 50%; background: #fff; padding: 9px; }
+.cb-look-tab[aria-checked='true'] { background: #fff4c2; }
+.cb-look-dot { width: 66px; height: 66px; border-radius: 50%; border: 5px solid #fff; background: var(--c); padding: 0; }
+.cb-look-dot[aria-checked='true']::after {
+  content: '';
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.25);
+}
+.cb-look-face { width: 72px; height: 72px; border-radius: 50%; background: #fff; padding: 4px; }
+.cb-look-opts { gap: 8px; min-height: 150px; align-content: flex-start; }
+
+/* Boutons ronds sur l'aperçu. */
+.cb-look-round {
+  box-sizing: border-box;
+  width: 68px;
+  height: 68px;
+  padding: 10px;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 255, 255, 0.92);
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.18), 0 5px 0 rgba(0, 0, 0, 0.24), 0 7px 14px rgba(0, 0, 0, 0.2);
+  display: grid;
+  place-items: center;
+  transition: transform 80ms ease-out;
+}
+.cb-look-round:active { transform: translateY(4px) scale(0.9); }
+.cb-look-round[aria-checked='true'] { background: #ffd84a; }
+.cb-look-round svg { width: 100%; height: 100%; }
+.cb-look-poses { position: absolute; right: 12px; top: 92px; display: flex; flex-direction: column; gap: 8px; }
+.cb-look-dice { position: absolute; right: 12px; top: 12px; background: #9b5cff; padding: 8px; }
+/* Fermer en gardant le choix : grosse coche verte, bien visible. */
+.cb-look-ok {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  width: 84px;
+  height: 84px;
+  padding: 12px;
+  background: #2fc65a linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 55%);
+}
+.cb-look-ok:focus-visible, .cb-look-pick:focus-visible, .cb-look-round:focus-visible { outline: 4px solid #1d2b3a; outline-offset: 3px; }
+
+/* Écran étroit (800 px) : aperçu en haut, panneau en dessous. */
+@media (max-width: 1060px) {
+  .cb-look { grid-template-columns: 1fr; grid-template-rows: minmax(240px, 44vh) minmax(0, 1fr); }
+  .cb-look-panel { box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.15); }
+  .cb-look-poses { top: auto; right: auto; left: 12px; bottom: 12px; flex-direction: row; }
+}
+/* Écran bas (paysage étroit) : poses en ligne en bas, pour ne pas chevaucher la coche. */
+@media (max-height: 520px) {
+  .cb-look-poses { top: auto; right: auto; left: 12px; bottom: 12px; flex-direction: row; }
+}

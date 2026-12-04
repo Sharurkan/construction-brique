@@ -39,6 +39,7 @@ Dépôt : `Sharurkan/construction-brique` → https://sharurkan.github.io/constr
 - [x] Mode monstres (choix à l'accueil, calme par défaut) : 8 monstres en pavés, épée + bouton FRAPPER, bloc lave (id 52) qui fait rebondir, tests Vitest (`src/game/monsters/`).
 - [x] S'asseoir / se coucher : POSER sur chaise, canapé, tabouret (id 53) ou lit ; on se relève en bougeant, en sautant, par POSER, poussé, en vol ou si le meuble casse (`src/player/seat.ts`, tests Vitest).
 - [x] Vue 3e personne assis / couché : on voit l'enfant en pavés (pose assise ou allongée), glisser pour tourner autour, caméra rapprochée par les murs, CASSER / POSER relèvent l'enfant (`src/player/orbit.ts`, `src/game/thirdPerson.ts`, tests Vitest).
+- [x] Tenue du personnage : bouton rond « tenue » sur l'écran d'accueil, panneau créé à la demande (8 tenues, 4 couleurs par tenue, cheveux, peau, moustache, lunettes, dé), mémorisée en localStorage `cb-look` (hors sauvegarde du monde), portée en 3e personne (`src/game/look/`, tests Vitest).
 - [ ] Phase 3 : premier push (avec accord), déploiement Pages, vérif chargement + installation, test tablette.
 
 ## Règles

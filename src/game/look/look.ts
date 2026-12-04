@@ -1,21 +1,24 @@
 /**
- * PERSONNALISATION du mannequin de l'enfant (démo : rien n'est intégré au jeu, src/ n'est que lu).
+ * PERSONNALISATION du mannequin de l'enfant (vue 3e personne assis / couché, démo monstres,
+ * panneau « tenue » de l'écran d'accueil).
  *
- * Même squelette et mêmes proportions que le mannequin du jeu (src/game/monsters/models.ts :
- * emitKid / emitKidSitting / emitKidLying) : hanches à KID_HIP, épaules à (±0.3, 1.26), tête
- * 0.4 × 0.4, bras 0.5 + main, jambe 0.62 + chaussure. Ici chaque partie est HABILLÉE par une
+ * Squelette et proportions du mannequin d'origine : hanches à KID_HIP, épaules à (±0.3, 1.26),
+ * tête 0.4 × 0.4, bras 0.5 + main, jambe 0.62 + chaussure. Chaque partie est HABILLÉE par une
  * tenue (Outfit) : bandes de couleur le long des bras / jambes, torse, couvre-chef, dos (cape,
  * sac), robe aux hanches, objet tenu. Tout reste en pavés « laine teintée » (+ or) du jeu, dans le
  * même BoxBatch (un seul InstancedMesh).
  *
- * La tenue « classique » reproduit exactement le mannequin actuel (t-shirt jaune à bande rouge,
- * jean, chaussures marron) : une intégration pourrait remplacer le code du mannequin par celui-ci
- * sans changer le rendu par défaut.
+ * La tenue « classique » reproduit exactement l'ancien mannequin (t-shirt jaune à bande rouge,
+ * jean, chaussures marron).
+ *
+ * Usage : `dress(look)` UNE fois par changement de choix (couleurs et bandes des membres
+ * calculées), puis `emitLookStanding / emitLookSitting / emitLookLying(b, dressed, …)` à chaque
+ * image.
  *
  * Aucune tenue ne reproduit un personnage existant ; jamais de lettre ni de logo.
  */
-import { FX_DIAMOND, FX_UNLIT, type BoxBatch } from '../../src/game/monsters/box-batch';
-import { KID_HIP, KID_LYING_LENGTH } from '../../src/game/monsters/models';
+import { FX_DIAMOND, FX_UNLIT, type BoxBatch } from '../monsters/box-batch';
+import { KID_HIP, KID_LYING_LENGTH, emitSword, type SwordVariant } from '../monsters/models';
 
 const W = 'wool_white';
 const GOLD = 'gold_block';
@@ -90,11 +93,11 @@ export interface Zone {
 }
 
 /** Bande le long d'un membre : distance depuis l'épaule / la hanche [d0, d1], couleur, demi-largeur. */
-type Band = readonly [number, number, number, number?];
+export type Band = readonly [number, number, number, number?];
 
-type PoseKind = 'stand' | 'sit' | 'lie';
+export type PoseKind = 'stand' | 'sit' | 'lie';
 
-interface Ctx {
+export interface Ctx {
   b: BoxBatch;
   /** Couleurs des zones de la tenue. */
   c: readonly number[];
@@ -528,20 +531,31 @@ export function lookColors(l: Look, id: OutfitId = l.outfit): number[] {
   return o.zones.map((z, i) => saved?.[i] ?? z.def);
 }
 
-/** Relit un choix mémorisé (localStorage) en ignorant tout ce qui est invalide. */
+export function isOutfitId(v: unknown): v is OutfitId {
+  return typeof v === 'string' && OUTFITS.some((o) => o.id === v);
+}
+
+/**
+ * Relit un choix mémorisé (localStorage) : chaque valeur doit être une valeur proposée par le
+ * panneau (tenue connue, couleur de la palette ou couleur d'origine de la zone, cheveux et peau
+ * des listes…) ; tout le reste est ignoré (valeur par défaut à la place).
+ */
 export function parseLook(raw: unknown): Look {
   const l = defaultLook();
-  if (!raw || typeof raw !== 'object') return l;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return l;
   const r = raw as Record<string, unknown>;
-  const isHex = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 0xffffff;
-  if (typeof r.outfit === 'string' && r.outfit in OUTFIT_BY_ID) l.outfit = r.outfit as OutfitId;
-  if (isHex(r.hair)) l.hair = r.hair;
-  if (isHex(r.skin)) l.skin = r.skin;
+  const inList = (list: readonly Swatch[], v: unknown): v is number => typeof v === 'number' && list.some((s) => s.hex === v);
+  if (isOutfitId(r.outfit)) l.outfit = r.outfit;
+  if (inList(HAIR_COLORS, r.hair)) l.hair = r.hair;
+  if (inList(SKIN_TONES, r.skin)) l.skin = r.skin;
   if (STACHES.includes(r.stache as StacheId)) l.stache = r.stache as StacheId;
   if (GLASSES.includes(r.glasses as GlassesId)) l.glasses = r.glasses as GlassesId;
-  if (r.colors && typeof r.colors === 'object') {
-    for (const [k, v] of Object.entries(r.colors as Record<string, unknown>)) {
-      if (k in OUTFIT_BY_ID && Array.isArray(v) && v.every(isHex)) l.colors[k as OutfitId] = v.slice(0, 4);
+  if (r.colors && typeof r.colors === 'object' && !Array.isArray(r.colors)) {
+    for (const o of OUTFITS) {
+      const v = Object.prototype.hasOwnProperty.call(r.colors, o.id) ? (r.colors as Record<string, unknown>)[o.id] : undefined;
+      if (!Array.isArray(v)) continue;
+      // Zone par zone : couleur inconnue → couleur d'origine de la zone.
+      l.colors[o.id] = o.zones.map((z, i) => (typeof v[i] === 'number' && (v[i] === z.def || inList(PALETTE, v[i])) ? (v[i] as number) : z.def));
     }
   }
   return l;
@@ -553,19 +567,49 @@ export interface StandPose {
   speed: number;
   /** Bras levés en l'air (petit saut de joie quand on choisit). */
   cheer: number;
+  /** Coup d'épée 0..1 (démo monstres). */
+  swing?: number;
+  /** Épée tenue dans la main droite (démo monstres) ; 0 / absent = mains vides. */
+  sword?: SwordVariant | 0;
 }
 
-function ctxOf(b: BoxBatch, l: Look, pose: PoseKind, t: number, speed: number): Ctx {
-  return { b, c: lookColors(l), skin: l.skin, hair: l.hair, pose, t, speed };
+/**
+ * Choix « habillé » : couleurs et bandes des membres calculées une fois (rien n'est recalculé
+ * pour les membres à chaque image). À refaire (dress) quand le choix change.
+ */
+export interface DressedLook {
+  readonly look: Look;
+  readonly outfit: Outfit;
+  readonly ctx: Ctx;
+  readonly arm: readonly Band[];
+  readonly leg: readonly Band[];
+  readonly hand: number;
+  readonly shoe: number;
+}
+
+export function dress(l: Look): DressedLook {
+  const outfit = OUTFIT_BY_ID[l.outfit] ?? CLASSIC;
+  const look: Look = { ...l, outfit: outfit.id, colors: { ...l.colors } };
+  const ctx: Ctx = { b: null as unknown as BoxBatch, c: lookColors(look), skin: l.skin, hair: l.hair, pose: 'stand', t: 0, speed: 0 };
+  return { look, outfit, ctx, arm: outfit.arm(ctx), leg: outfit.leg(ctx), hand: outfit.hand(ctx), shoe: outfit.shoe(ctx) };
+}
+
+function ctxOf(b: BoxBatch, d: DressedLook, pose: PoseKind, t: number, speed: number): Ctx {
+  const x = d.ctx;
+  x.b = b;
+  x.pose = pose;
+  x.t = t;
+  x.speed = speed;
+  return x;
 }
 
 function emitBandsDown(b: BoxBatch, bands: readonly Band[], def: number): void {
   for (const [d0, d1, col, w = def] of bands) b.box(-w, -d1, -w, w, -d0, w, W, col);
 }
 
-function emitShoe(x: Ctx, o: Outfit): void {
-  const { b } = x;
-  const col = o.shoe(x);
+function emitShoe(b: BoxBatch, d: DressedLook): void {
+  const o = d.outfit;
+  const col = d.shoe;
   if (o.shoeBig) b.box(-0.11, -0.72, -0.12, 0.11, -0.6, 0.15, W, col);
   else if (o.sole !== undefined) {
     b.box(-0.1, -0.69, -0.11, 0.1, -0.62, 0.13, W, col);
@@ -574,18 +618,30 @@ function emitShoe(x: Ctx, o: Outfit): void {
 }
 
 /** Jambe debout : hanche à l'origine. */
-function emitLeg(x: Ctx, o: Outfit): void {
-  emitBandsDown(x.b, o.leg(x), 0.09);
-  emitShoe(x, o);
+function emitLeg(b: BoxBatch, d: DressedLook): void {
+  emitBandsDown(b, d.leg, 0.09);
+  emitShoe(b, d);
 }
 
-function emitArm(x: Ctx, o: Outfit, side: number, rx: number, rz: number, holding: boolean): void {
+/**
+ * Bras à l'épaule `side`. `holding` : la main droite tient l'objet de la tenue (baguette…) ;
+ * `sword` : elle tient l'épée à la place (démo monstres).
+ */
+function emitArm(x: Ctx, d: DressedLook, side: number, rx: number, rz: number, holding: boolean, sword: SwordVariant | 0 = 0): void {
   const { b } = x;
+  const o = d.outfit;
   b.push().translate(side * 0.3, 1.26, 0).rotX(rx).rotZ(rz);
-  emitBandsDown(b, o.arm(x), 0.07);
-  b.box(-0.065, -0.56, -0.065, 0.065, -0.44, 0.065, W, o.hand(x));
+  emitBandsDown(b, d.arm, 0.07);
+  b.box(-0.065, -0.56, -0.065, 0.065, -0.44, 0.065, W, d.hand);
   o.armExtra?.(x, side);
-  if (holding && side > 0) o.held?.(x);
+  if (holding && side > 0) {
+    if (sword) {
+      // Épée tenue dans la main, lame vers l'avant (comme l'ancien mannequin).
+      b.push().translate(0, -0.5, 0.02).rotX(Math.PI / 2).scale(0.55, 0.55, 0.55);
+      emitSword(b, sword);
+      b.pop();
+    } else o.held?.(x);
+  }
   b.pop();
 }
 
@@ -641,8 +697,10 @@ function emitGlasses(b: BoxBatch, id: GlassesId, dz: number): void {
 }
 
 /** Torse, tête, visage, cheveux, couvre-chef, dos, hanches : repère debout. */
-function emitBody(x: Ctx, o: Outfit, l: Look): void {
+function emitBody(x: Ctx, d: DressedLook): void {
   const { b } = x;
+  const o = d.outfit;
+  const l = d.look;
   o.torso(x);
   if (!o.ownHead) {
     b.box(-0.2, 1.3, -0.2, 0.2, 1.7, 0.2, W, l.skin);
@@ -667,27 +725,33 @@ function emitBody(x: Ctx, o: Outfit, l: Look): void {
   if (x.pose !== 'sit') o.hip?.(x);
 }
 
-/** Debout / marche (comme emitKid, mains vides). Origine aux pieds, avant = +Z. */
-export function emitLookStanding(b: BoxBatch, l: Look, p: StandPose, t: number): void {
-  const o = OUTFIT_BY_ID[l.outfit];
-  const x = ctxOf(b, l, 'stand', t, p.speed);
+/**
+ * Debout / marche : origine aux pieds, avant = +Z. Bras gauche balancé ; bras droit qui tient
+ * l'objet de la tenue, ou l'épée (pose.sword) avec le coup d'épée (pose.swing).
+ */
+export function emitLookStanding(b: BoxBatch, d: DressedLook, p: StandPose, t: number): void {
+  const x = ctxOf(b, d, 'stand', t, p.speed);
   const sw = Math.sin(p.walk) * p.speed;
   for (let s = -1; s <= 1; s += 2) {
     b.push().translate(s * 0.11, KID_HIP, 0).rotX(s * sw * 0.7);
-    emitLeg(x, o);
+    emitLeg(b, d);
     b.pop();
   }
-  emitBody(x, o, l);
-  emitArm(x, o, -1, -sw * 0.7, -p.cheer * 2.6, false);
-  emitArm(x, o, 1, p.cheer > 0 ? 0 : -0.5 + sw * 0.3, p.cheer * 2.6, p.cheer <= 0);
+  emitBody(x, d);
+  emitArm(x, d, -1, -sw * 0.7, -p.cheer * 2.6, false);
+  const swingA = -0.5 - (p.swing ?? 0) * 1.9;
+  emitArm(x, d, 1, p.cheer > 0 ? 0 : swingA + sw * 0.3, p.cheer * 2.6, p.cheer <= 0, p.sword ?? 0);
 }
 
-/** Assis (comme emitKidSitting) : cuisses = haut de la jambe, tibias = bas (bandes étirées). */
-export function emitLookSitting(b: BoxBatch, l: Look, seatH: number, t: number): void {
-  const o = OUTFIT_BY_ID[l.outfit];
-  const x = ctxOf(b, l, 'sit', t, 0);
+/**
+ * Assis : origine au sol sous les hanches, avant = +Z, hanches à `seatH` (dessus de l'assise).
+ * Cuisses = haut de la jambe, tibias = bas (bandes étirées), mains sur les genoux. `t` (s) :
+ * balancement des pieds et respiration.
+ */
+export function emitLookSitting(b: BoxBatch, d: DressedLook, seatH: number, t: number): void {
+  const x = ctxOf(b, d, 'sit', t, 0);
   const thigh = 0.36;
-  const bands = o.leg(x);
+  const bands = d.leg;
   const SPLIT = 0.3;
   for (let s = -1; s <= 1; s += 2) {
     b.push().translate(s * 0.11, seatH, 0);
@@ -703,32 +767,37 @@ export function emitLookSitting(b: BoxBatch, l: Look, seatH: number, t: number):
       b.box(-w, -(d1 - SPLIT) * k, -w, w, -(Math.max(d0, SPLIT) - SPLIT) * k, w, W, col);
     }
     b.translate(0, 0.06, 0);
-    emitShoe(x, o);
+    emitShoe(b, d);
     b.pop();
   }
   const breath = Math.sin(t * 1.8) * 0.008;
   b.push().translate(0, seatH - KID_HIP + breath, 0);
-  emitBody(x, o, l);
-  for (let s = -1; s <= 1; s += 2) emitArm(x, o, s, -0.62, s * -0.12, true);
+  emitBody(x, d);
+  for (let s = -1; s <= 1; s += 2) emitArm(x, d, s, -0.62, s * -0.12, true);
   b.pop();
 }
 
+/** Couché : corps relevé côté tête (rad) ; la tête repose sur l'oreiller. */
 const LIE_TILT = 0.06;
 
-/** Couché sur le dos (comme emitKidLying) : origine = centre de la tête, pieds vers +Z. */
-export function emitLookLying(b: BoxBatch, l: Look, t: number): void {
-  const o = OUTFIT_BY_ID[l.outfit];
-  const x = ctxOf(b, l, 'lie', t, 0);
+/**
+ * Couché sur le dos : origine = centre de la tête, visage vers le haut (+Y), pieds vers l'avant
+ * (+Z), bras le long du corps. `t` (s) : respiration lente.
+ */
+export function emitLookLying(b: BoxBatch, d: DressedLook, t: number): void {
+  const x = ctxOf(b, d, 'lie', t, 0);
+  // Le repère debout est basculé : rotX(−π/2) envoie la tête (+Y) vers −Z et le visage (+Z)
+  // vers +Y. Pivot aux pieds, placés à KID_LYING_LENGTH devant la tête.
   const c = Math.cos(LIE_TILT), sn = Math.sin(LIE_TILT);
   b.push().translate(0, -KID_LYING_LENGTH * sn, KID_LYING_LENGTH * c).rotX(-Math.PI / 2 + LIE_TILT);
   for (let s = -1; s <= 1; s += 2) {
     b.push().translate(s * 0.11, KID_HIP, 0);
-    emitLeg(x, o);
+    emitLeg(b, d);
     b.pop();
   }
   b.push().scale(1, 1, 1 + Math.sin(t * 1.4) * 0.03);
-  emitBody(x, o, l);
+  emitBody(x, d);
   b.pop();
-  for (let s = -1; s <= 1; s += 2) emitArm(x, o, s, 0, s * 0.06, false);
+  for (let s = -1; s <= 1; s += 2) emitArm(x, d, s, 0, s * 0.06, false);
   b.pop();
 }
