@@ -17,8 +17,8 @@
  *   - `entrance` : case dehors, devant la porte principale (vue « entrer »).
  * Forme compacte sérialisable (JSON) : voir encodeBlueprint / decodeBlueprint (RLE par couche).
  */
-import { BlockId } from '../../src/core/types';
-import { rotateXZ, type Rot } from '../../src/engine/furniture';
+import { BlockId } from '../../core/types';
+import { rotateXZ, type Rot } from '../../engine/furniture';
 
 /** Limites d'un plan (le monde fait 96 × 48 × 96). */
 export const MAX_SX = 24;

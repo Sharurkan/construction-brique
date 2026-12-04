@@ -5,8 +5,8 @@
  */
 import { BlockId } from '../../src/core/types';
 import { World } from '../../src/engine/world';
-import type { Blueprint } from './format';
-import { stampBlueprint, type Placement } from './stamp';
+import type { Blueprint } from '../../src/game/blueprints/format';
+import { stampBlueprint, type Placement } from '../../src/game/blueprints/stamp';
 
 export const GROUND_Y = 7;
 const MARGIN = 4;

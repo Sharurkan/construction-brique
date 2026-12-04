@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BlockId } from '../../src/core/types';
-import { World } from '../../src/engine/world';
-import { FURNITURE, stateRot, stateVariant, type Rot } from '../../src/engine/furniture';
+import { BlockId } from '../../core/types';
+import { World } from '../../engine/world';
+import { FURNITURE, stateRot, stateVariant, type Rot } from '../../engine/furniture';
 import { Builder, MAX_SX, MAX_SY, MAX_SZ, blockCount, box, decodeBlueprint, encodeBlueprint, rotateCell } from './format';
 import { BLUEPRINTS } from './models';
 import { fitPlacement, stampBlueprint, undoStamp } from './stamp';

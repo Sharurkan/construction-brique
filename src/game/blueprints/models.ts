@@ -8,7 +8,7 @@
  *   - chaque étage accessible par des marches d'UN bloc (auto-saut), trémie au-dessus ;
  *   - vraies portes du jeu (DoorWood / DoorGlass), 2 cases de haut, dans une ouverture d'1 case.
  */
-import { BlockId as B } from '../../src/core/types';
+import { BlockId as B } from '../../core/types';
 import { Builder, box, type Blueprint } from './format';
 
 // ---------- Maisonnette ----------

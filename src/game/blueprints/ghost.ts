@@ -4,9 +4,9 @@
  * Recalculé seulement quand le plan ou l'orientation change ; déplacé ensuite par sa position.
  */
 import * as THREE from 'three';
-import { BlockId } from '../../src/core/types';
-import { BLOCKS } from '../../src/engine/blocks';
-import { FURNITURE, type Rot } from '../../src/engine/furniture';
+import { BlockId } from '../../core/types';
+import { BLOCKS } from '../../engine/blocks';
+import { FURNITURE, type Rot } from '../../engine/furniture';
 import { rotateCell, rotatedSize, type Blueprint } from './format';
 
 const OK_COLOR = new THREE.Color(0x7dff8a);
