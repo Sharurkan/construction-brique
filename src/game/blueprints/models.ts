@@ -247,6 +247,7 @@ function lighthouse(): Blueprint {
     for (let y = 1; y <= k; y++) b.step(x, y, z, B.Planks);
     if (k >= 10) b.set(x, 13, z, B.Air);
   }
+  b.stairwell(13, ring.slice(10, 13), [ring[13]]);
   // Porte d'en bas (mur de 2 d'épaisseur : petit passage) et porte vitrée de la galerie.
   b.clear(c, 1, c + 3, c, 2, c + 3);
   b.door(c, 1, c + 4, 0);
@@ -351,6 +352,7 @@ function treehouse(): Blueprint {
     b.step(x, i + 1, z, B.Planks);
     if (i >= 3) b.set(x, 7, z, B.Air);
   });
+  b.stairwell(7, ring.slice(3), [[6, 5]]);
   b.room('Cabane', box(4, 8, 4, 9, 10, 5), box(4, 8, 8, 9, 10, 9), box(4, 8, 6, 5, 10, 7), box(8, 8, 6, 9, 10, 7));
   return b.setEntrance(7, N).setFloors(2).setCuts(11).build('cabane', 'Cabane dans l’arbre', '🌳');
 }
