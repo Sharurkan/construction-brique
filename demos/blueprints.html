@@ -68,10 +68,10 @@
       .item img { width: 66px; height: 66px; }
       .item.on { border-color: #ffb800; background: #fff6c9; }
       .item.mute { opacity: 0.5; }
-      #ghostbtns { position: fixed; right: 16px; bottom: 110px; display: flex; flex-direction: column; gap: 12px; z-index: 6; }
+      #ghostbtns { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 12px; z-index: 6; }
       #ghostbtns .ok { background: #8ce99a; }
       #ghostbtns .no { background: #ffc9c9; }
-      #undo { position: fixed; left: 16px; bottom: 110px; width: 84px; height: 84px; z-index: 6; border: 0; border-radius: 50%; padding: 0;
+      #undo { position: fixed; left: 16px; bottom: 250px; width: 84px; height: 84px; z-index: 6; border: 0; border-radius: 50%; padding: 0;
         background: conic-gradient(#ffd84a var(--p, 100%), rgba(255, 255, 255, 0.85) 0); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3); }
       #undo span { display: flex; align-items: center; justify-content: center; width: 70px; height: 70px; margin: 7px; border-radius: 50%;
         background: #fff; font-size: 36px; }
@@ -99,6 +99,7 @@
       <button class="tool" id="cut" type="button">✂ Coupe</button>
       <button class="tool view" data-v="fp" type="button">🚶 Entrer</button>
       <button class="tool view" data-v="pose" type="button">👻 Poser (maquette)</button>
+      <button class="tool hidden" id="overhead" type="button" title="Démo : caméra relevée derrière l’enfant">🎥 Vue relevée</button>
       <button class="tool" id="pause" type="button">⏸</button>
     </div>
     <div id="info"></div>

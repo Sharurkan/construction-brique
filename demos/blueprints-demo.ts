@@ -267,6 +267,8 @@ const pose = {
   tab: 'plans' as 'blocks' | 'furniture' | 'plans',
   current: null as Placement | null,
   valid: false,
+  /** Démo seulement : caméra relevée derrière l'enfant pour bien voir le fantôme. */
+  overhead: params.has('overhead'),
 };
 const poseMsg = document.getElementById('posemsg')!;
 
@@ -278,6 +280,7 @@ function ensurePoseWorld(): void {
   poseFR = new FurnitureRenderer(poseWorld, scene, atlas);
   poseWR.rebuildAll();
   enterWorld(poseWorld, findSpawn(poseWorld), 0);
+  player.state.pitch = -0.3;
 }
 
 function overlapsPlayer(bp: Blueprint, p: Placement): boolean {
@@ -295,7 +298,7 @@ function updateGhost(): void {
   const rot = ((rotFromYaw(yaw) + pose.userRot) & 3) as Rot;
   const depth = pose.userRot & 1 ? bp.sx : bp.sz;
   const pos = player.state.position;
-  const dist = depth / 2 + 2.2;
+  const dist = depth / 2 + 3 + Math.max(bp.sx, bp.sz) * 0.25;
   const p = fitPlacement(poseWorld, bp, rot, pos.x - Math.sin(yaw) * dist, pos.z - Math.cos(yaw) * dist);
   const onKid = p.ok && overlapsPlayer(bp, p);
   pose.current = p;
@@ -375,6 +378,8 @@ for (const t of document.querySelectorAll<HTMLButtonElement>('.tab')) {
     syncPoseUi();
   });
 }
+const overheadBtn = document.getElementById('overhead')!;
+overheadBtn.addEventListener('click', () => { pose.overhead = !pose.overhead; overheadBtn.classList.toggle('on', pose.overhead); });
 document.getElementById('grot')!.addEventListener('click', () => { pose.userRot = (pose.userRot + 1) & 3; });
 document.getElementById('gput')!.addEventListener('click', putPlan);
 document.getElementById('gcancel')!.addEventListener('click', () => selectPosePlan(null));
@@ -425,6 +430,8 @@ function setView(v: View): void {
   document.getElementById('fpui')!.classList.toggle('hidden', v !== 'fp' && v !== 'pose');
   document.getElementById('fpbtns')!.classList.toggle('hidden', v !== 'fp');
   document.getElementById('poseui')!.classList.toggle('hidden', !posing);
+  overheadBtn.classList.toggle('hidden', !posing);
+  overheadBtn.classList.toggle('on', pose.overhead);
   document.getElementById('info')!.classList.toggle('hidden', posing);
   document.getElementById('plans')!.classList.toggle('hidden', posing);
   for (const b of document.querySelectorAll<HTMLButtonElement>('.view')) b.classList.toggle('on', b.dataset.v === v);
@@ -560,6 +567,12 @@ function loop(): void {
       input.consumeLook();
     }
     player.applyToCamera(camera);
+    if (view === 'pose' && pose.overhead) {
+      const yaw = player.state.yaw;
+      const e = player.getEyePosition();
+      camera.position.set(e.x + Math.sin(yaw) * 9, e.y + 9, e.z + Math.cos(yaw) * 9);
+      camera.lookAt(e.x - Math.sin(yaw) * 10, e.y - 2, e.z - Math.cos(yaw) * 10);
+    }
   } else {
     updateOrbitCamera(dt);
   }

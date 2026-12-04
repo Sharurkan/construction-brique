@@ -16,7 +16,7 @@ export class Ghost {
   readonly group = new THREE.Group();
   private mesh: THREE.InstancedMesh | null = null;
   private edges: THREE.LineSegments | null = null;
-  private readonly material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.42, depthWrite: false });
+  private readonly material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false });
   private readonly lineMaterial = new THREE.LineBasicMaterial({ color: OK_COLOR, transparent: true, opacity: 0.9 });
   private readonly cube = new THREE.BoxGeometry(1, 1, 1);
   private key = '';
@@ -76,7 +76,7 @@ export class Ghost {
   /** Position du coin de la boîte (case monde) et validité. */
   place(ox: number, oy: number, oz: number, ok: boolean): void {
     this.group.position.set(ox, oy, oz);
-    this.material.color.copy(ok ? OK_COLOR : BAD_COLOR).lerp(new THREE.Color(0xffffff), ok ? 0.55 : 0.2);
+    this.material.color.copy(ok ? OK_COLOR : BAD_COLOR).lerp(new THREE.Color(0xffffff), ok ? 0.75 : 0.25);
     this.lineMaterial.color.copy(ok ? OK_COLOR : BAD_COLOR);
   }
 
