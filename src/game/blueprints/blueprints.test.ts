@@ -26,7 +26,7 @@ describe('plans (bâtiments tout faits)', () => {
         expect(bp.sx).toBeLessThanOrEqual(MAX_SX);
         expect(bp.sy).toBeLessThanOrEqual(MAX_SY);
         expect(bp.sz).toBeLessThanOrEqual(MAX_SZ);
-        expect(bp.furniture.some((f) => f.id === BlockId.DoorWood || f.id === BlockId.DoorGlass)).toBe(true);
+        if (!bp.outdoor) expect(bp.furniture.some((f) => f.id === BlockId.DoorWood || f.id === BlockId.DoorGlass)).toBe(true);
         expect(bp.rooms.length).toBeGreaterThan(0);
         expect(blockCount(bp).blocks).toBeGreaterThan(50);
       });
@@ -36,9 +36,9 @@ describe('plans (bâtiments tout faits)', () => {
         expect(r.errors).toEqual([]);
       });
 
-      it('étages : desservis par un escalier', () => {
+      it('étages : desservis par un escalier ou une échelle', () => {
         const upper = bp.rooms.some((r) => r.boxes.some((b) => b.y0 > 1));
-        if (upper) expect(bp.stairs.length).toBeGreaterThan(0);
+        if (upper) expect(bp.stairs.length + bp.furniture.filter((f) => f.id === BlockId.Ladder).length).toBeGreaterThan(0);
       });
 
       it('forme compacte JSON : aller-retour identique', () => {

@@ -70,6 +70,8 @@ export interface Blueprint {
   cutLevels: number[];
   /** Trémies d'escalier (entourées de barrières par le Builder, voir railings). */
   wells: Stairwell[];
+  /** Ouvrage d'extérieur (pont…) : aucune porte exigée. */
+  outdoor?: boolean;
 }
 
 /**
@@ -94,6 +96,7 @@ export class Builder {
   private cutLevels: number[] = [];
   private floors = 1;
   private readonly wells: Stairwell[] = [];
+  private outdoor = false;
 
   constructor(readonly sx: number, readonly sy: number, readonly sz: number) {
     this.blocks = new Uint8Array(sx * sy * sz);
@@ -174,6 +177,24 @@ export class Builder {
   fence(x: number, y: number, z: number, id: BlockId = BlockId.Fence, rot: Rot = 0): this {
     this.set(x, y, z, BlockId.Air);
     this.furniture.push({ x, y, z, id, rot });
+    return this;
+  }
+
+  /**
+   * Échelle de y0 à y1 (une case d'échelle par niveau), dos contre le mur : `rot` 0 → le mur est
+   * côté −Z, l'échelle regarde +Z (comme une porte). Les cases deviennent de l'air.
+   */
+  ladder(x: number, y0: number, y1: number, z: number, rot: Rot = 0): this {
+    for (let y = y0; y <= y1; y++) {
+      this.set(x, y, z, BlockId.Air);
+      this.furniture.push({ x, y, z, id: BlockId.Ladder, rot });
+    }
+    return this;
+  }
+
+  /** Ouvrage d'extérieur (pont…) : aucune porte exigée. */
+  setOutdoor(): this {
+    this.outdoor = true;
     return this;
   }
 
@@ -272,6 +293,7 @@ export class Builder {
       floors: this.floors,
       cutLevels: this.cutLevels.length ? this.cutLevels : [this.sy],
       wells: this.wells.map((w) => ({ y: w.y, cells: copyCells(w.cells), landing: copyCells(w.landing) })),
+      ...(this.outdoor ? { outdoor: true } : {}),
     };
   }
 }
@@ -326,6 +348,8 @@ export interface BlueprintData {
   cuts: number[];
   /** Trémies [y, cases, arrivée] (absent = aucune). */
   wells?: Array<[number, Array<[number, number]>, Array<[number, number]>]>;
+  /** Ouvrage d'extérieur (absent = bâtiment). */
+  outdoor?: 1;
 }
 
 export function encodeBlueprint(bp: Blueprint): BlueprintData {
@@ -359,6 +383,7 @@ export function encodeBlueprint(bp: Blueprint): BlueprintData {
     floors: bp.floors,
     cuts: bp.cutLevels.slice(),
     wells: bp.wells.map((w) => [w.y, copyCells(w.cells), copyCells(w.landing)]),
+    ...(bp.outdoor ? { outdoor: 1 as const } : {}),
   };
 }
 
@@ -389,6 +414,7 @@ export function decodeBlueprint(d: BlueprintData): Blueprint {
     floors: d.floors,
     cutLevels: d.cuts.slice(),
     wells: (d.wells ?? []).map(([y, cells, landing]) => ({ y, cells: copyCells(cells), landing: copyCells(landing) })),
+    ...(d.outdoor ? { outdoor: true } : {}),
   };
 }
 

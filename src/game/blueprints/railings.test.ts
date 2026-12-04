@@ -33,7 +33,7 @@ describe('rambardes autour des trémies', () => {
   }
 
   it('les plans à étages ont des barrières d’escalier', () => {
-    for (const id of ['hotel', 'tour', 'ecole', 'phare', 'cabane']) {
+    for (const id of ['hotel', 'tour', 'ecole', 'phare']) {
       const bp = BLUEPRINTS.find((b) => b.id === id)!;
       expect(bp.wells.length, id).toBeGreaterThan(0);
       const railings = bp.furniture.filter((f) => f.id === BlockId.Fence && bp.wells.some((w) => f.y === w.y + 1));
