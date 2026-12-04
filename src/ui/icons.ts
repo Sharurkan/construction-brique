@@ -14,7 +14,8 @@
 export type IconName =
   | 'break' | 'place' | 'jump' | 'descend' | 'fly'
   | 'newWorld' | 'fullscreen' | 'fullscreenExit'
-  | 'credits' | 'soundOn' | 'soundOff' | 'rotate' | 'strike';
+  | 'credits' | 'soundOn' | 'soundOff' | 'rotate' | 'strike'
+  | 'plans' | 'planTurn' | 'planOk' | 'planCancel' | 'undo';
 
 /** Chaîne SVG inline (« <svg … ») ou URL d'image. */
 export type IconSource = string;
@@ -51,6 +52,16 @@ export const PROVISIONAL_ICONS: Readonly<Record<IconName, IconSource>> = Object.
   rotate: svg('<rect x="14" y="4" width="20" height="32" rx="3"/><path d="M8 34 Q8 44 24 44 Q40 44 42 34"/><path d="M36 32 L42 34 L44 28"/>'),
   // Frapper (mode monstres) : épée.
   strike: svg('<path d="M38 6 H42 V10 L20 32 L16 28 Z"/><path d="M12 24 L24 36 M10 38 L16 32"/>'),
+  // Plans (onglet) : maison.
+  plans: svg('<path d="M6 24 L24 8 L42 24"/><path d="M11 20 V40 H37 V20"/><path d="M20 40 V29 H28 V40"/>'),
+  // Tourner le plan d'un quart de tour : flèche circulaire dans le sens des aiguilles.
+  planTurn: svg('<path d="M36 30 A13 13 0 1 1 34 16"/><path d="M36 6 V17 H25"/>'),
+  // Poser le plan : coche.
+  planOk: svg('<path d="M9 25 L20 36 L40 12" stroke-width="6"/>'),
+  // Ranger le plan : croix.
+  planCancel: svg('<path d="M12 12 L36 36 M36 12 L12 36" stroke-width="6"/>'),
+  // Annuler la dernière pose : flèche qui revient en arrière.
+  undo: svg('<path d="M18 10 L8 20 L18 30"/><path d="M8 20 H28 A11 11 0 0 1 28 42 H18"/>'),
 });
 
 const current: Record<IconName, IconSource> = { ...PROVISIONAL_ICONS };

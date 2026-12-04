@@ -4,9 +4,9 @@
  * Tout (monde, maillages, meubles) est libéré aussitôt.
  */
 import * as THREE from 'three';
-import { BlockId } from '../../src/core/types';
-import { WorldRenderer, World, type TextureAtlas } from '../../src/engine';
-import { FurnitureRenderer } from '../../src/game/furniture/renderer';
+import { BlockId } from '../../core/types';
+import { WorldRenderer, World, type TextureAtlas } from '../../engine';
+import { FurnitureRenderer } from '../furniture/renderer';
 import type { Blueprint } from './format';
 import { stampBlueprint } from './stamp';
 

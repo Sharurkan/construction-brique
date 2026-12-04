@@ -3,9 +3,9 @@
  * joueur du jeu (player/player.ts, auto-saut des marches d'un bloc) suit un chemin jusqu'en haut.
  */
 import { describe, expect, it } from 'vitest';
-import { BlockId } from '../../src/core/types';
-import { World } from '../../src/engine/world';
-import { Player } from '../../src/player/player';
+import { BlockId } from '../../core/types';
+import { World } from '../../engine/world';
+import { Player } from '../../player/player';
 import { blueprintById } from './models';
 import { fitPlacement, stampBlueprint } from './stamp';
 

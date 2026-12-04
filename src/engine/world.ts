@@ -77,6 +77,10 @@ export class World implements VoxelWorld {
   private readonly dirty = new Set<number>();
   /** Copie des blocs partagée par snapshot(), invalidée à chaque modification. */
   private snapshotCache: Uint8Array | null = null;
+  /** > 0 pendant batch() : aucune notification par case. */
+  private batchDepth = 0;
+  /** Première case changée pendant batch() (null = rien n'a changé). */
+  private batchFirst: [number, number, number, BlockId] | null = null;
 
   constructor(sizeX = WORLD_SIZE_X, sizeY = WORLD_SIZE_Y, sizeZ = WORLD_SIZE_Z) {
     if (sizeX % CHUNK_SIZE || sizeY % CHUNK_SIZE || sizeZ % CHUNK_SIZE) {
@@ -158,7 +162,8 @@ export class World implements VoxelWorld {
     }
     this.snapshotCache = null;
     this.markBlockDirty(x, y, z);
-    for (const cb of this.listeners) cb(x, y, z, id);
+    if (this.batchDepth === 0) for (const cb of this.listeners) cb(x, y, z, id);
+    else if (!this.batchFirst) this.batchFirst = [x, y, z, id];
   }
 
   // ---------- Meubles ----------
@@ -260,7 +265,8 @@ export class World implements VoxelWorld {
       this.states[ci] = open ? this.states[ci] | STATE_OPEN : this.states[ci] & ~STATE_OPEN;
     }
     this.statesCache = null;
-    for (const cb of this.stateListeners) cb(ref.x, ref.y, ref.z);
+    if (this.batchDepth === 0) for (const cb of this.stateListeners) cb(ref.x, ref.y, ref.z);
+    else if (!this.batchFirst) this.batchFirst = [ref.x, ref.y, ref.z, ref.def.id];
     return true;
   }
 
@@ -339,6 +345,29 @@ export class World implements VoxelWorld {
   /** Lecture sans contrôle (coordonnées dans le volume), créée une fois pour le raycast. */
   private readonly rawGet = (x: number, y: number, z: number): number =>
     this.data[x + this.sizeX * (z + this.sizeZ * y)];
+
+  /**
+   * ÉCRITURE GROUPÉE (pose d'un bâtiment : des milliers de cases). Pendant `fn`, les règles de
+   * setBlock / placeFurniture s'appliquent et les chunks sont marqués, mais aucun écouteur n'est
+   * appelé case par case. À la fin, s'il y a eu des changements, `bulkRevision` est incrémenté
+   * (les vues se reconstruisent une fois) et chaque écouteur onChange reçoit UNE notification
+   * (première case changée) ; onStateChange n'est pas appelé (la révision suffit).
+   */
+  batch<T>(fn: () => T): T {
+    if (this.batchDepth === 0) this.batchFirst = null;
+    this.batchDepth++;
+    try {
+      return fn();
+    } finally {
+      this.batchDepth--;
+      const first = this.batchFirst;
+      if (this.batchDepth === 0 && first) {
+        this.batchFirst = null;
+        this.bulkRevision++;
+        for (const cb of this.listeners) cb(first[0], first[1], first[2], first[3]);
+      }
+    }
+  }
 
   onChange(cb: ChangeListener): () => void {
     this.listeners.add(cb);

@@ -10,9 +10,9 @@
  * Variante « air seulement » : le plan ne remplit que les cases d'air / d'eau (rien n'est cassé),
  * mais une colline ou un arbre peut alors boucher une pièce ou une porte.
  */
-import { BlockId } from '../../src/core/types';
-import { FURNITURE, furnitureCells, stateOpen, statePart, stateRot, stateVariant, type Rot } from '../../src/engine/furniture';
-import type { World } from '../../src/engine/world';
+import { BlockId } from '../../core/types';
+import { FURNITURE, furnitureCells, stateOpen, statePart, stateRot, stateVariant, type Rot } from '../../engine/furniture';
+import type { World } from '../../engine/world';
 import { rotateCell, rotatedSize, type Blueprint } from './format';
 
 export type StampMode = 'flatten' | 'airOnly';

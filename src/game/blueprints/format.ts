@@ -17,8 +17,8 @@
  *   - `entrance` : case dehors, devant la porte principale (vue « entrer »).
  * Forme compacte sérialisable (JSON) : voir encodeBlueprint / decodeBlueprint (RLE par couche).
  */
-import { BlockId } from '../../src/core/types';
-import { rotateXZ, type Rot } from '../../src/engine/furniture';
+import { BlockId } from '../../core/types';
+import { rotateXZ, type Rot } from '../../engine/furniture';
 
 /** Limites d'un plan (le monde fait 96 × 48 × 96). */
 export const MAX_SX = 24;
@@ -68,7 +68,21 @@ export interface Blueprint {
   floors: number;
   /** Hauteurs (y local) proposées pour la vue coupe, du bas vers le haut. */
   cutLevels: number[];
+  /** Trémies d'escalier (entourées de barrières par le Builder, voir railings). */
+  wells: Stairwell[];
 }
+
+/**
+ * Trémie : trou dans la dalle `y` (cases `cells`) au-dessus d'un escalier. `landing` : cases de
+ * sol par lesquelles on arrive en haut des marches (jamais barrées).
+ */
+export interface Stairwell {
+  y: number;
+  cells: Array<[number, number]>;
+  landing: Array<[number, number]>;
+}
+
+const copyCells = (c: Array<[number, number]>): Array<[number, number]> => c.map(([a, b]) => [a, b]);
 
 /** Outil de construction : pose de blocs en coordonnées locales, puis build(). */
 export class Builder {
@@ -79,6 +93,7 @@ export class Builder {
   private entrance = { x: 0, z: 0 };
   private cutLevels: number[] = [];
   private floors = 1;
+  private readonly wells: Stairwell[] = [];
 
   constructor(readonly sx: number, readonly sy: number, readonly sz: number) {
     this.blocks = new Uint8Array(sx * sy * sz);
@@ -181,13 +196,48 @@ export class Builder {
    * La dalle au-dessus des marches est percée (trémie) : place pour la tête et le saut.
    */
   flight(x: number, z: number, dx: number, dz: number, floorY: number, n: number, id: BlockId, columns = true): this {
+    const cells: Array<[number, number]> = [];
     for (let i = 1; i <= n; i++) {
       const cx = x + dx * (i - 1);
       const cz = z + dz * (i - 1);
       for (let y = columns ? floorY : floorY + i - 1; y <= floorY + i - 1; y++) this.step(cx, y, cz, id);
       this.set(cx, floorY + n, cz, BlockId.Air);
+      cells.push([cx, cz]);
     }
+    return this.stairwell(floorY + n, cells, [[x + dx * n, z + dz * n]]);
+  }
+
+  /** Déclare une trémie (trou déjà percé dans la dalle `y`) ; `landing` : arrivée en haut. */
+  stairwell(y: number, cells: Array<[number, number]>, landing: Array<[number, number]>): this {
+    this.wells.push({ y, cells: copyCells(cells), landing: copyCells(landing) });
     return this;
+  }
+
+  /**
+   * RAMBARDES : une barrière sur chaque case de plancher qui borde une trémie (sauf l'arrivée de
+   * l'escalier), pour ne pas retomber à l'étage du dessous en marchant à l'étage. Seulement sur
+   * un vrai plancher (dalle pleine, 2 cases d'air au-dessus, pas une marche ni un meuble).
+   */
+  private railings(): void {
+    for (const w of this.wells) {
+      const skip = new Set([...w.cells, ...w.landing].map(([x, z]) => `${x},${z}`));
+      for (const [hx, hz] of w.cells) {
+        if (this.get(hx, w.y, hz) !== BlockId.Air) continue; // pas de trou : rien à barrer
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const x = hx + dx;
+          const z = hz + dz;
+          const y = w.y + 1;
+          if (skip.has(`${x},${z}`) || !this.inBounds(x, y + 1, z)) continue;
+          skip.add(`${x},${z}`);
+          const floor = this.get(x, w.y, z);
+          if (floor === BlockId.Air || floor === BlockId.Water) continue;
+          if (this.get(x, y, z) !== BlockId.Air || this.get(x, y + 1, z) !== BlockId.Air) continue;
+          if (this.stairCells.has(this.idx(x, y, z))) continue;
+          if (this.furniture.some((f) => f.x === x && f.z === z && Math.abs(f.y - y) <= 1)) continue;
+          this.fence(x, y, z);
+        }
+      }
+    }
   }
 
   setEntrance(x: number, z: number): this {
@@ -206,6 +256,7 @@ export class Builder {
   }
 
   build(id: string, name: string, emoji: string): Blueprint {
+    this.railings();
     return {
       id,
       name,
@@ -220,6 +271,7 @@ export class Builder {
       entrance: { ...this.entrance },
       floors: this.floors,
       cutLevels: this.cutLevels.length ? this.cutLevels : [this.sy],
+      wells: this.wells.map((w) => ({ y: w.y, cells: copyCells(w.cells), landing: copyCells(w.landing) })),
     };
   }
 }
@@ -272,6 +324,8 @@ export interface BlueprintData {
   entrance: [number, number];
   floors: number;
   cuts: number[];
+  /** Trémies [y, cases, arrivée] (absent = aucune). */
+  wells?: Array<[number, Array<[number, number]>, Array<[number, number]>]>;
 }
 
 export function encodeBlueprint(bp: Blueprint): BlueprintData {
@@ -304,6 +358,7 @@ export function encodeBlueprint(bp: Blueprint): BlueprintData {
     entrance: [bp.entrance.x, bp.entrance.z],
     floors: bp.floors,
     cuts: bp.cutLevels.slice(),
+    wells: bp.wells.map((w) => [w.y, copyCells(w.cells), copyCells(w.landing)]),
   };
 }
 
@@ -333,6 +388,7 @@ export function decodeBlueprint(d: BlueprintData): Blueprint {
     entrance: { x: d.entrance[0], z: d.entrance[1] },
     floors: d.floors,
     cutLevels: d.cuts.slice(),
+    wells: (d.wells ?? []).map(([y, cells, landing]) => ({ y, cells: copyCells(cells), landing: copyCells(landing) })),
   };
 }
 

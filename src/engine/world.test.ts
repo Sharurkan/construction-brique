@@ -259,3 +259,29 @@ describe('World.snapshot (cache des blocs sérialisés)', () => {
     expect(w.snapshot()).toBe(a);
   });
 });
+
+describe('écriture groupée (batch)', () => {
+  it('une seule notification et une révision pour des centaines de cases ; rien si rien ne change', () => {
+    const w = new World(32, 16, 32);
+    const calls: number[][] = [];
+    w.onChange((x, y, z, id) => calls.push([x, y, z, id]));
+    let states = 0;
+    w.onStateChange(() => states++);
+    const rev = w.bulkRevision;
+    w.batch(() => {
+      for (let x = 0; x < 20; x++) for (let z = 0; z < 20; z++) w.setBlock(x, 1, z, BlockId.Stone);
+      w.placeFurniture(5, 2, 5, BlockId.DoorWood, 0);
+      w.setFurnitureOpen(5, 2, 5, true);
+    });
+    expect(calls).toEqual([[0, 1, 0, BlockId.Stone]]);
+    expect(states).toBe(0);
+    expect(w.bulkRevision).toBe(rev + 1);
+    expect(w.getBlock(19, 1, 19)).toBe(BlockId.Stone);
+    expect(w.hasDirtyChunks()).toBe(true);
+    w.batch(() => w.setBlock(0, 1, 0, BlockId.Stone)); // déjà de la pierre
+    expect(calls.length).toBe(1);
+    expect(w.bulkRevision).toBe(rev + 1);
+    w.setBlock(0, 2, 0, BlockId.Dirt); // hors batch : notification normale
+    expect(calls.length).toBe(2);
+  });
+});

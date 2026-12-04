@@ -75,9 +75,27 @@ export const BLOCK_LABELS_FR: Readonly<Record<BlockId, string>> = {
   [BlockId.Stool]: 'Tabouret',
 };
 
-/** Onglets de la palette : blocs et meubles (icônes seules, aria-label pour l'accessibilité). */
-export type PaletteTab = 'blocks' | 'furniture';
-const TAB_LABELS: Record<PaletteTab, string> = { blocks: 'Blocs', furniture: 'Meubles' };
+/** Onglets de la palette : blocs, meubles, plans (icônes seules, aria-label pour l'accessibilité). */
+export type PaletteTab = 'blocks' | 'furniture' | 'plans';
+const TAB_LABELS: Record<PaletteTab, string> = { blocks: 'Blocs', furniture: 'Meubles', plans: 'Plans' };
+
+/**
+ * Onglet « Plans » (bâtiments tout faits) : une case par plan, puis, pendant la pose, les boutons
+ * ⟳ tourner / ✔ poser / ✖ ranger à la place de CASSER / POSER, et ↶ annuler après une pose.
+ * Le HUD n'affiche que l'état donné par le jeu (setPlanSelected, setPlanMode, setUndoVisible).
+ */
+export interface HudPlansOptions {
+  /** Noms des plans (aria-label seulement). */
+  labels: string[];
+  /** L'onglet est affiché (premier affichage : le jeu rend les vignettes). */
+  onShow?: () => void;
+  /** Case touchée : index du plan, ou null (même case retouchée, onglet quitté). */
+  onSelect: (index: number | null) => void;
+  onTurn: () => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+  onUndo: () => void;
+}
 
 export interface HudOptions {
   /** Vibration courte à l'appui (si supportée). Défaut true. */
@@ -107,12 +125,20 @@ export interface HudOptions {
    * gauche de la palette ; chaque onglet garde sa propre sélection.
    */
   furniturePalette?: BlockId[];
+  /** Plans : 3e onglet (maison). */
+  plans?: HudPlansOptions;
   /** Horloge injectable (tests). */
   clock?: Clock;
 }
 
 const RING_R = 44;
 const RING_C = 2 * Math.PI * RING_R;
+
+/** URL d'une image (chaîne telle quelle, canvas → data URL ; null si le canvas est « tainted »). */
+function toUrl(src: string | HTMLCanvasElement): string | null {
+  if (typeof src === 'string') return src;
+  try { return src.toDataURL(); } catch { return null; }
+}
 
 function hex(color: number): string {
   return `#${(color & 0xffffff).toString(16).padStart(6, '0')}`;
@@ -148,6 +174,11 @@ export class Hud {
   private readonly tabSelected: Record<PaletteTab, BlockId>;
   private readonly tabButtons = new Map<PaletteTab, HTMLButtonElement>();
   private readonly paletteEl: HTMLDivElement;
+  /** Onglet « Plans » : une case par plan, plan choisi, boutons de pose, bouton annuler. */
+  private readonly planSlots: HTMLButtonElement[] = [];
+  private planSelected: number | null = null;
+  private readonly planButtons: HTMLButtonElement[] = [];
+  private readonly undoBtn: HTMLButtonElement | null = null;
   private raf = 0;
   private soundOn = true;
   private flying = false;
@@ -163,11 +194,13 @@ export class Hud {
     this.longPress = new LongPress(opts.longPressMs ?? 2000, clock);
     this.selectedId = opts.initialSelected ?? palette[0] ?? BlockId.Grass;
     const furniture = opts.furniturePalette ?? [];
-    this.lists = { blocks: palette, furniture };
+    this.lists = { blocks: palette, furniture, plans: [] };
     this.tabSelected = {
       blocks: palette.includes(this.selectedId) ? this.selectedId : (palette[0] ?? BlockId.Grass),
       furniture: furniture.includes(this.selectedId) ? this.selectedId : (furniture[0] ?? BlockId.Grass),
+      plans: palette[0] ?? BlockId.Grass, // inutilisé (les plans ne sont pas des blocs)
     };
+    const plans = opts.plans && opts.plans.labels.length ? opts.plans : null;
     this.tab = furniture.includes(this.selectedId) ? 'furniture' : 'blocks';
 
     const el = document.createElement('div');
@@ -198,6 +231,21 @@ export class Hud {
     this.strikeBtn = this.button('strike', 'cb-btn-strike', 'Frapper');
     this.strikeBtn.hidden = true;
     cluster.append(this.descendBtn, breakBtn, placeBtn, jumpBtn, this.strikeBtn);
+    // Pose d'un plan : ⟳ à la place de CASSER, ✔ à la place de POSER, ✖ au-dessus (CSS is-planning).
+    if (plans) {
+      const turn = this.button('planTurn', 'cb-btn-plan cb-btn-plan-turn', 'Tourner');
+      const ok = this.button('planOk', 'cb-btn-plan cb-btn-plan-ok', 'Poser ici');
+      const no = this.button('planCancel', 'cb-btn-plan cb-btn-plan-cancel', 'Ranger');
+      const bindClick = (b: HTMLButtonElement, fn: () => void): void => {
+        this.bindPressVisual(b);
+        this.on(b, 'click', () => { if (this.element.classList.contains('is-planning')) fn(); });
+      };
+      bindClick(turn, () => plans.onTurn());
+      bindClick(ok, () => plans.onConfirm());
+      bindClick(no, () => plans.onCancel());
+      this.planButtons.push(turn, ok, no);
+      cluster.append(turn, ok, no);
+    }
     el.appendChild(cluster);
 
     this.bindRepeat(breakBtn, (repeat) => this.actions.breakBlock(repeat));
@@ -211,12 +259,15 @@ export class Hud {
     const bar = document.createElement('div');
     bar.className = 'cb-palette-bar';
     bar.setAttribute(NO_LOOK_ATTR, '');
-    if (furniture.length) {
+    if (furniture.length || plans) {
       const tabs = document.createElement('div');
       tabs.className = 'cb-tabs';
       tabs.setAttribute('role', 'tablist');
       tabs.setAttribute(NO_LOOK_ATTR, '');
-      for (const t of ['blocks', 'furniture'] as const) {
+      const tabList: PaletteTab[] = ['blocks'];
+      if (furniture.length) tabList.push('furniture');
+      if (plans) tabList.push('plans');
+      for (const t of tabList) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = `cb-tab cb-tab-${t}`;
@@ -226,6 +277,7 @@ export class Hud {
         const ic = document.createElement('span');
         ic.className = 'cb-tab-icon';
         ic.setAttribute('aria-hidden', 'true');
+        if (t === 'plans') ic.appendChild(createIcon('plans')); // maison dessinée (vignette ensuite)
         b.appendChild(ic);
         this.on(b, 'click', () => { this.pressFeedback(); this.setTab(t); });
         this.on(b, 'pointerdown', () => b.classList.add('is-pressed'));
@@ -258,6 +310,28 @@ export class Hud {
       this.slots.set(id, slot);
       pal.appendChild(slot);
     }
+    plans?.labels.forEach((label, i) => {
+      const slot = document.createElement('button');
+      slot.type = 'button';
+      slot.className = 'cb-slot cb-plan-slot';
+      slot.setAttribute('role', 'radio');
+      slot.setAttribute('aria-label', label);
+      slot.setAttribute(NO_LOOK_ATTR, '');
+      slot.hidden = true;
+      const sw = document.createElement('span');
+      sw.className = 'cb-swatch';
+      slot.appendChild(sw);
+      this.on(slot, 'click', () => {
+        this.pressFeedback();
+        const next = this.planSelected === i ? null : i;
+        this.setPlanSelected(next);
+        plans.onSelect(next);
+      });
+      this.on(slot, 'pointerdown', () => slot.classList.add('is-pressed'));
+      for (const t of ['pointerup', 'pointercancel', 'pointerleave']) this.on(slot, t, () => slot.classList.remove('is-pressed'));
+      this.planSlots.push(slot);
+      pal.appendChild(slot);
+    });
     bar.appendChild(pal);
     el.appendChild(bar);
     this.applyTab();
@@ -337,6 +411,17 @@ export class Hud {
       this.flyBtn = fly;
     }
 
+    // ----- Annuler la dernière pose d'un plan (gauche, sous le bouton vol) -----
+    if (plans) {
+      const undo = this.button('undo', 'cb-btn-undo', 'Annuler la pose');
+      undo.hidden = true;
+      undo.appendChild(this.countdownRing());
+      this.bindPressVisual(undo);
+      this.on(undo, 'click', () => { if (!undo.hidden) plans.onUndo(); });
+      el.appendChild(undo);
+      this.undoBtn = undo;
+    }
+
     // ----- Overlay portrait -----
     // Hors du HUD, directement dans <body> : il doit passer AU-DESSUS de l'écran jouer,
     // des crédits et du debug (z-index 1000), et bloquer tous les gestes en dessous.
@@ -387,8 +472,10 @@ export class Hud {
     this.selectedId = id;
     this.tabSelected[tab] = id;
     if (tab !== this.tab) {
+      const leaving = this.tab === 'plans';
       this.tab = tab;
       this.applyTab();
+      if (leaving) this.leavePlans();
     }
     this.applySelection(true);
     if (notify) this.actions.selectBlock(id);
@@ -401,37 +488,106 @@ export class Hud {
 
   /**
    * Change d'onglet : la palette montre les blocs ou les meubles, et la sélection mémorisée de
-   * cet onglet redevient le bloc choisi (`actions.selectBlock`).
+   * cet onglet redevient le bloc choisi (`actions.selectBlock`). Onglet « Plans » : les vignettes
+   * des plans (aucun plan choisi d'office) ; le quitter range le plan en cours.
    */
   setTab(tab: PaletteTab): void {
+    if (tab === 'plans') {
+      if (!this.planSlots.length || this.tab === 'plans') return;
+      this.tab = 'plans';
+      this.applyTab();
+      this.paletteEl.scrollLeft = 0;
+      this.opts.plans?.onShow?.();
+      return;
+    }
     if (!this.lists[tab].length) return;
     if (tab === this.tab && this.selectedId === this.tabSelected[tab]) return;
+    const leaving = this.tab === 'plans';
     this.tab = tab;
     this.applyTab();
+    if (leaving) this.leavePlans();
     this.select(this.tabSelected[tab]);
     this.paletteEl.scrollLeft = 0;
     this.slots.get(this.selectedId)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
-  /** Vignette d'un onglet (cube pour les blocs, chaise pour les meubles). */
+  /** Vignette d'un onglet (cube pour les blocs, chaise pour les meubles, maison pour les plans). */
   setTabIcon(tab: PaletteTab, src: string | HTMLCanvasElement): void {
     const ic = this.tabButtons.get(tab)?.querySelector<HTMLElement>('.cb-tab-icon');
     if (!ic) return;
-    let url: string | null = typeof src === 'string' ? src : null;
-    if (!url && src instanceof HTMLCanvasElement) {
-      try { url = src.toDataURL(); } catch { url = null; }
+    const url = toUrl(src);
+    if (url) {
+      ic.replaceChildren();
+      ic.style.backgroundImage = `url("${url}")`;
     }
-    if (url) ic.style.backgroundImage = `url("${url}")`;
+  }
+
+  // ---------- Plans ----------
+
+  /** Plan choisi affiché dans la palette (null = aucun). N'appelle pas `onSelect`. */
+  setPlanSelected(index: number | null): void {
+    this.planSelected = index !== null && index >= 0 && index < this.planSlots.length ? index : null;
+    this.planSlots.forEach((s, i) => s.setAttribute('aria-checked', String(i === this.planSelected)));
+    if (this.planSelected !== null) this.planSlots[this.planSelected].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  }
+
+  get selectedPlan(): number | null {
+    return this.planSelected;
+  }
+
+  /** Vignette d'un plan (canvas rendu par le jeu, ou URL). */
+  setPlanThumb(index: number, src: string | HTMLCanvasElement): void {
+    const sw = this.planSlots[index]?.querySelector<HTMLElement>('.cb-swatch');
+    const url = toUrl(src);
+    if (sw && url) sw.style.backgroundImage = `url("${url}")`;
+  }
+
+  /**
+   * Pose en cours (fantôme affiché) : CASSER / POSER / FRAPPER sont masqués et remplacés par
+   * ⟳ tourner, ✔ poser, ✖ ranger. Les boutons masqués sont relâchés.
+   */
+  setPlanMode(on: boolean): void {
+    if (this.element.classList.contains('is-planning') === on) return;
+    this.releaseAllPresses();
+    this.element.classList.toggle('is-planning', on);
+  }
+
+  get planning(): boolean {
+    return this.element.classList.contains('is-planning');
+  }
+
+  /** Bouton ↶ (annuler la dernière pose), avec son anneau de compte à rebours de `seconds`. */
+  setUndoVisible(on: boolean, seconds = 8): void {
+    const b = this.undoBtn;
+    if (!b) return;
+    b.hidden = !on;
+    b.style.setProperty('--cb-undo-seconds', `${seconds}s`);
+    // Relance l'animation de l'anneau à chaque nouvelle pose.
+    const ring = b.querySelector<SVGElement>('.cb-ring');
+    if (ring && on) {
+      ring.classList.remove('is-counting');
+      void ring.getBoundingClientRect();
+      ring.classList.add('is-counting');
+    }
+  }
+
+  get undoVisible(): boolean {
+    return !!this.undoBtn && !this.undoBtn.hidden;
   }
 
   /** Touches 1–9 (dans l'onglet affiché). */
   selectIndex(index: number): void {
+    if (this.tab === 'plans') {
+      if (index < this.planSlots.length) this.planSlots[index].click();
+      return;
+    }
     const id = this.lists[this.tab][index];
     if (id !== undefined) this.select(id);
   }
 
   /** Molette : bloc suivant / précédent de l'onglet affiché (boucle). */
   selectRelative(delta: number): void {
+    if (this.tab === 'plans') return; // pas de défilement des plans (choix volontaire, au doigt)
     const list = this.lists[this.tab];
     const n = list.length;
     if (n === 0) return;
@@ -589,7 +745,33 @@ export class Hud {
   private applyTab(): void {
     const shown = new Set(this.lists[this.tab]);
     for (const [id, slot] of this.slots) slot.hidden = !shown.has(id);
+    for (const s of this.planSlots) s.hidden = this.tab !== 'plans';
     for (const [t, b] of this.tabButtons) b.setAttribute('aria-selected', String(t === this.tab));
+  }
+
+  /** Onglet « Plans » quitté : le plan choisi est rangé (le jeu retire le fantôme). */
+  private leavePlans(): void {
+    if (this.planSelected === null) return;
+    this.setPlanSelected(null);
+    this.opts.plans?.onSelect(null);
+  }
+
+  /** Anneau de compte à rebours (bouton ↶) : animé en CSS sur `--cb-undo-seconds`. */
+  private countdownRing(): SVGSVGElement {
+    const ns = 'http://www.w3.org/2000/svg';
+    const ring = document.createElementNS(ns, 'svg');
+    ring.setAttribute('class', 'cb-ring cb-undo-ring');
+    ring.setAttribute('viewBox', '0 0 100 100');
+    ring.setAttribute('aria-hidden', 'true');
+    const c = document.createElementNS(ns, 'circle');
+    c.setAttribute('cx', '50');
+    c.setAttribute('cy', '50');
+    c.setAttribute('r', String(RING_R));
+    c.setAttribute('class', 'cb-ring-fill');
+    c.setAttribute('stroke-dasharray', String(RING_C));
+    c.setAttribute('stroke-dashoffset', '0');
+    ring.appendChild(c);
+    return ring;
   }
 
   private bindLongPress(btn: HTMLElement): void {

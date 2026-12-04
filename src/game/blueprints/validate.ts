@@ -7,9 +7,9 @@
  *   - ACCESSIBLE : depuis l'entrée, en marchant (marches d'un bloc, portes ouvertes), on atteint
  *     chaque pièce (donc chaque étage a son escalier).
  */
-import { BlockId } from '../../src/core/types';
-import { BLOCKS, isValidBlockId } from '../../src/engine/blocks';
-import { FURNITURE, rotateXZ } from '../../src/engine/furniture';
+import { BlockId } from '../../core/types';
+import { BLOCKS, isValidBlockId } from '../../engine/blocks';
+import { FURNITURE, rotateXZ } from '../../engine/furniture';
 import { MAX_SX, MAX_SY, MAX_SZ, type Blueprint } from './format';
 
 /** Meubles autorisés dans un plan : portes, portillon, barrière (pas de meuble d'intérieur). */
