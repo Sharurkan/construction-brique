@@ -93,6 +93,8 @@ export const BLOCKS: Record<BlockId, BlockDef> = {
   // passe opaque mais non éclairé et animé (isLava, voir materials.ts). Rebond de l'enfant et
   // « pouf » des monstres : game/lava.ts et game/monsters/.
   [BlockId.Lava]: def(BlockId.Lava, all('lava'), 0xff6a1a),
+  // Tabouret (meuble ajouté après la lave : ids figés).
+  [BlockId.Stool]: furn(BlockId.Stool, 'planks', 0xc8a165),
 };
 
 /** Bloc « meuble » (voir le commentaire ci-dessus). */

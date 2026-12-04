@@ -54,6 +54,8 @@ import { lavaBounce, lavaUnderFeet } from './monsters/logic';
 import { MonsterSystem, type PlaySound } from './monsters/system';
 import { renderModeIcons } from './monsters/icons';
 import { PLAYER_WIDTH } from '../player/player';
+import { createSeatPose, seatKind, seatPose } from '../player/seat';
+import { SleepZs } from './sleepZs';
 
 const UNDERWATER_CLEAR = new THREE.Color(UNDERWATER_COLOR);
 /** Délai minimal entre deux rebonds sur la lave (un seul son par rebond). */
@@ -243,13 +245,19 @@ export async function startGame(app: HTMLElement): Promise<void> {
     blocks: world.snapshot(),
     states: world.statesSnapshot(),
     player: {
-      position: { ...player.state.position },
+      // Assis / couché : on sauvegarde l'endroit où l'on se relèverait (jamais dans le meuble).
+      position: player.seat ? exitSpot() : { ...player.state.position },
       yaw: player.state.yaw,
       pitch: player.state.pitch,
     },
     selected,
     savedAt: Date.now(),
   });
+  function exitSpot(): { x: number; y: number; z: number } {
+    const out = { x: 0, y: 0, z: 0 };
+    player.exitSpotInto(world, out);
+    return out;
+  }
   const autosave = createAutosave(store, currentState);
   world.onChange(() => autosave.markDirty());
   // Ouvrir / fermer change le tableau d'états : écriture complète (pas « joueur seul »).
@@ -291,7 +299,9 @@ export async function startGame(app: HTMLElement): Promise<void> {
   const hitOut = createRaycastHit();
   const target = (): RaycastHit | null => {
     player.getLookRayInto(lookRay);
-    return world.raycastInto(lookRay.origin, lookRay.dir, REACH, hitOut);
+    // Couché : l'œil est dans la case du lit, qu'on traverse (on vise le plafond, les murs…).
+    const seat = player.seat;
+    return world.raycastInto(lookRay.origin, lookRay.dir, REACH, hitOut, seat?.lying ? seat.id : undefined);
   };
 
   let hud: Hud | null = null;
@@ -327,6 +337,32 @@ export async function startGame(app: HTMLElement): Promise<void> {
     if (partner && canSetOpen(partner, open)) world.setFurnitureOpen(partner.x, partner.y, partner.z, open);
     sfx(open ? 'open' : 'close');
   };
+  // ---------- S'asseoir / se coucher (chaises, canapés, tabouret, lits) ----------
+  const poseOut = createSeatPose();
+  /**
+   * POSER en visant un siège : s'y asseoir (ou s'y coucher). Sur le même meuble : se relever.
+   * Refusé si un bloc plein est juste au-dessus de l'assise (la caméra y serait).
+   */
+  const useSeat = (x: number, y: number, z: number): boolean => {
+    const ref = world.furnitureAt(x, y, z);
+    if (!ref) return false;
+    const kind = seatKind(ref.def);
+    if (!kind) return false;
+    const cur = player.seat;
+    if (cur && cur.id === ref.def.id && cur.mx === ref.x && cur.my === ref.y && cur.mz === ref.z) {
+      player.standUp(world);
+      return true;
+    }
+    const pose = seatPose(ref.def, ref.x, ref.y, ref.z, stateRot(ref.state), [x, y, z], poseOut);
+    if (!pose) return false;
+    if (kind === 'sit' && world.isSolid(pose.cx, pose.cy + 1, pose.cz)) return false;
+    const wasFlying = player.flying;
+    player.sit(pose);
+    if (wasFlying) setFlyingUi();
+    fx('place', { blockId: BlockId.WoolWhite, rate: pose.lying ? 0.7 : 0.85, volume: 0.6 });
+    return true;
+  };
+
   /** Pose du meuble choisi, case maître (x, y, z) ; l'avant fait face au joueur. */
   const placeFurniture = (x: number, y: number, z: number, normalY: number): boolean => {
     const f = furnitureDef(selected);
@@ -364,6 +400,11 @@ export async function startGame(app: HTMLElement): Promise<void> {
       // (une fois par appui : la répétition du bouton maintenu ne fait rien).
       if (isOpenable(hit.id)) {
         if (!repeat) toggleFurniture(hit.block[0], hit.block[1], hit.block[2]);
+        return;
+      }
+      // Viser une chaise, un canapé, un tabouret, un lit : s'asseoir / se coucher (ou se relever).
+      if (seatKind(furnitureDef(hit.id))) {
+        if (!repeat) useSeat(hit.block[0], hit.block[1], hit.block[2]);
         return;
       }
       const x = hit.block[0] + hit.normal[0];
@@ -586,6 +627,9 @@ export async function startGame(app: HTMLElement): Promise<void> {
   const lastSavedPos = { x: player.state.position.x, y: player.state.position.y, z: player.state.position.z };
   let lavaCooldown = 0;
   const bounce = { x: 0, y: 0, z: 0 };
+  let wasSeated = false;
+  const sleepZs = new SleepZs(scene);
+  const eyePos = { x: 0, y: 0, z: 0 };
 
   const frame = (now: number): void => {
     raf = requestAnimationFrame(frame);
@@ -624,7 +668,7 @@ export async function startGame(app: HTMLElement): Promise<void> {
     wasInWater = player.inWater;
     // Lave (les deux modes) : debout dessus, l'enfant rebondit vers la terre ferme, sans dégât.
     lavaCooldown -= dt;
-    if (!player.flying && player.onGround && lavaCooldown <= 0 && lavaUnderFeet(world, p.x, p.y, p.z, PLAYER_WIDTH / 2)) {
+    if (!player.flying && !player.seat && player.onGround && lavaCooldown <= 0 && lavaUnderFeet(world, p.x, p.y, p.z, PLAYER_WIDTH / 2)) {
       lavaCooldown = LAVA_BOUNCE_COOLDOWN;
       lavaBounce(world, p.x, p.y, p.z, bounce);
       player.impulse(bounce.x, bounce.y, bounce.z);
@@ -634,6 +678,11 @@ export async function startGame(app: HTMLElement): Promise<void> {
       particles.burst(Math.floor(p.x), Math.floor(p.y - 0.05), Math.floor(p.z), BLOCKS[BlockId.Lava].color);
     }
     underwater.update(player.headInWater && !player.flying);
+    // Assis / couché : petit son doux en se relevant ; « Z » au-dessus de la tête couchée.
+    const seat = player.seat;
+    if (wasSeated && !seat) fx('select', { rate: 0.9, volume: 0.5 });
+    wasSeated = !!seat;
+    sleepZs.update(dt, !!seat?.lying && !homeVisible, player.getEyePositionInto(eyePos), seat ? seat.yaw : 0);
 
     // Sauvegarde si le joueur a bougé (toutes les ~5 s).
     moveSaveTimer += dt;
@@ -701,6 +750,10 @@ export async function startGame(app: HTMLElement): Promise<void> {
       get monsters() { return monsters; },
       get mode() { return mode; },
       setMode(m: GameMode) { mode = m; saveMode(m); applyMode(); },
+      // S'asseoir / se coucher (tests navigateur) : pose actuelle (null debout), siège en (x, y, z).
+      get seat() { return player.seat; },
+      sit(x: number, y: number, z: number) { return useSeat(x, y, z); },
+      standUp() { player.standUp(world); },
       showHome,
     },
   });

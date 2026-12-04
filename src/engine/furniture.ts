@@ -18,7 +18,7 @@ import { BlockId } from '../core/types';
 
 export type FurnitureKind =
   | 'bed' | 'wardrobe' | 'table' | 'chair' | 'bookshelf' | 'sofa' | 'lamp' | 'chest' | 'plant' | 'rug'
-  | 'door' | 'doorGlass' | 'trapdoor' | 'gate' | 'fence';
+  | 'door' | 'doorGlass' | 'trapdoor' | 'gate' | 'fence' | 'stool';
 
 export type FurnitureColor = 'red' | 'blue' | 'yellow' | 'green';
 
@@ -65,6 +65,7 @@ const LIST: FurnitureDef[] = [
   def(BlockId.Trapdoor, 'trapdoor', 1, 1, 1, { solid: 'closed', openable: true }),
   def(BlockId.Gate, 'gate', 1, 1, 1, { solid: 'closed', openable: true }),
   def(BlockId.Fence, 'fence', 1, 1, 1),
+  def(BlockId.Stool, 'stool', 1, 1, 1),
 ];
 
 /** Définition par id (undefined pour un bloc normal). */
@@ -85,6 +86,7 @@ export const FURNITURE_PALETTE: BlockId[] = [
   BlockId.ChairYellow,
   BlockId.ChairGreen,
   BlockId.ChairBlue,
+  BlockId.Stool,
   BlockId.Plant,
   BlockId.Rug,
   BlockId.DoorWood,

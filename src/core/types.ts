@@ -76,6 +76,8 @@ export enum BlockId {
    * « pouf » et réapparaît plus loin. Jamais générée : seulement posée par le joueur.
    */
   Lava,
+  /** Tabouret (id 53) : meuble d'une case, sans dossier, on s'y assoit (voir player/seat.ts). */
+  Stool,
 }
 
 /** Clé de tuile dans l'atlas (ex. 'grass_top'). L'atlas final viendra du pack choisi en Phase 2. */

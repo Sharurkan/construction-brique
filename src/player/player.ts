@@ -1,7 +1,13 @@
 import type { PerspectiveCamera } from 'three';
 import type { CollisionWorld, InputState, PlayerState } from '../core/types';
 import { clampPitch } from '../controls/gestures';
+import { furnitureDef } from '../engine/furniture';
+import { copySeatPose, createSeatPose, findExitSpot, type ExitTests, type SeatPose } from './seat';
 
+/** Durée de la transition de caméra en s'asseyant / se couchant / se relevant (s). */
+export const SEAT_TRANSITION = 0.3;
+/** Joystick / touches au-delà de ce seuil : on se relève. */
+const SEAT_MOVE_THRESHOLD = 0.25;
 /** Dimensions et réglages physiques (unités = blocs = mètres). */
 export const PLAYER_WIDTH = 0.6;
 export const PLAYER_HEIGHT = 1.7;
@@ -83,6 +89,39 @@ export class Player {
    * axe (jamais de poussée « en boucle » contre un mur). Voir `impulse()`.
    */
   readonly push = { x: 0, z: 0 };
+  /**
+   * Assis / couché sur un meuble (voir sit()), sinon null. Pas de gravité ni de collision tant
+   * qu'on est assis ; on se relève en bougeant, en sautant, poussé par un monstre, en passant
+   * en vol, ou si le meuble disparaît (update()).
+   */
+  get seat(): Readonly<SeatPose> | null {
+    return this.seated ? this.seatPose : null;
+  }
+  private seated = false;
+  private readonly seatPose = createSeatPose();
+  /** Relever demandé (vol, élan externe) : traité au prochain update(), qui a le monde. */
+  private standRequested = false;
+  /** Élan externe reçu assis : appliqué juste après s'être relevé. */
+  private readonly pendingImpulse = { on: false, x: 0, y: 0, z: 0 };
+  /** Hauteur des yeux au-dessus des pieds (abaissée assis / couché). */
+  private eyeHeight = EYE_HEIGHT;
+  /** Transition douce de la caméra (0 → 1) depuis `camFrom`, et du regard vers `lookTo`. */
+  private camT = 1;
+  private readonly camFrom = { x: 0, y: 0, z: 0 };
+  private readonly lookFrom = { yaw: 0, pitch: 0 };
+  private readonly lookTo = { yaw: 0, pitch: 0 };
+  private turning = false;
+  /** SAUTER sert à se relever : ignoré jusqu'à ce qu'on le relâche (pas de saut en plus). */
+  private jumpLatch = false;
+  /** SAUTER effectif de la frame (lu par step()). */
+  private jumpNow = false;
+  private readonly exitOut = { x: 0, y: 0, z: 0 };
+  private readonly eyeScratch = { x: 0, y: 0, z: 0 };
+  private exitWorld: CollisionWorld | null = null;
+  private readonly exitTests: ExitTests = {
+    fits: (x, y, z) => !!this.exitWorld && !this.collides(this.exitWorld, x, y, z),
+    solid: (x, y, z) => !!this.exitWorld && this.solidAt(this.exitWorld, x, y, z),
+  };
   private spawn: Vec3;
   private bounds: HorizontalBounds | null = null;
   private maxY = Infinity;
@@ -117,6 +156,91 @@ export class Player {
     this.state.position.z = p.z;
     this.velocity.x = this.velocity.y = this.velocity.z = 0;
     this.push.x = this.push.z = 0;
+    // Téléporté (nouveau monde, restauration…) : debout, sans transition.
+    this.seated = false;
+    this.standRequested = false;
+    this.pendingImpulse.on = false;
+    this.eyeHeight = EYE_HEIGHT;
+    this.camT = 1;
+    this.turning = false;
+  }
+
+  /**
+   * S'asseoir / se coucher : le joueur est placé sur le meuble (pose calculée par seatPose),
+   * tourné selon le meuble, caméra abaissée avec une transition douce. Quitte le mode vol.
+   */
+  sit(pose: SeatPose): void {
+    this.startTransition();
+    this.lookFrom.yaw = this.state.yaw;
+    this.lookFrom.pitch = this.state.pitch;
+    this.lookTo.yaw = pose.yaw;
+    this.lookTo.pitch = clampPitch(pose.pitch);
+    this.turning = true;
+    copySeatPose(pose, this.seatPose);
+    this.seated = true;
+    this.standRequested = false;
+    this.pendingImpulse.on = false;
+    this.flying = false;
+    const p = this.state.position;
+    p.x = pose.x;
+    p.y = pose.y;
+    p.z = pose.z;
+    this.velocity.x = this.velocity.y = this.velocity.z = 0;
+    this.push.x = this.push.z = 0;
+    this.onGround = true;
+    this.eyeHeight = pose.eye;
+  }
+
+  /** Se relève tout de suite à côté du meuble (case libre, sinon au-dessus). Sans effet debout. */
+  standUp(world: CollisionWorld): void {
+    if (!this.seated) return;
+    const gone = !world.isSolid(this.seatPose.cx, this.seatPose.cy, this.seatPose.cz);
+    const found = this.exitSpotInto(world, this.exitOut, gone);
+    this.startTransition();
+    this.turning = false;
+    this.seated = false;
+    this.standRequested = false;
+    this.eyeHeight = EYE_HEIGHT;
+    const p = this.state.position;
+    if (found) {
+      p.x = this.exitOut.x;
+      p.y = this.exitOut.y;
+      p.z = this.exitOut.z;
+    }
+    this.velocity.x = this.velocity.y = this.velocity.z = 0;
+    this.onGround = false;
+    // Lit couché : on se redresse en regardant devant soi.
+    if (this.state.pitch > 0.6) this.state.pitch = 0.3;
+    const imp = this.pendingImpulse;
+    if (imp.on) {
+      imp.on = false;
+      this.impulse(imp.x, imp.y, imp.z);
+    }
+  }
+
+  /**
+   * Où l'on se relèverait (pieds) si l'on quittait le siège maintenant ; position actuelle si
+   * debout. Sert aussi à la sauvegarde (l'état assis n'est pas sauvegardé). Renvoie false si
+   * rien n'est libre (out = position actuelle).
+   */
+  exitSpotInto(world: CollisionWorld, out: Vec3, gone = false): boolean {
+    const p = this.state.position;
+    out.x = p.x;
+    out.y = p.y;
+    out.z = p.z;
+    if (!this.seated) return true;
+    const f = furnitureDef(this.seatPose.id);
+    if (!f) return false;
+    this.exitWorld = world;
+    const ok = findExitSpot(this.exitTests, f, this.seatPose, gone, out);
+    this.exitWorld = null;
+    return ok;
+  }
+
+  /** Point de départ de la transition de caméra : l'œil tel qu'affiché maintenant. */
+  private startTransition(): void {
+    this.getEyePositionInto(this.camFrom);
+    this.camT = 0;
   }
 
   /**
@@ -125,6 +249,16 @@ export class Player {
    * traverse jamais un bloc et on ne sort jamais du monde.
    */
   impulse(vx: number, vy: number, vz: number): void {
+    if (this.seated) {
+      // Assis : on se relève d'abord (prochain update), puis l'élan s'applique normalement.
+      const imp = this.pendingImpulse;
+      imp.on = true;
+      imp.x = vx;
+      imp.y = vy;
+      imp.z = vz;
+      this.standRequested = true;
+      return;
+    }
     if (this.flying) return;
     this.push.x = vx;
     this.push.z = vz;
@@ -135,6 +269,8 @@ export class Player {
   }
 
   toggleFly(): boolean {
+    // Assis : on se relève d'abord (au prochain update, avant toute physique).
+    if (this.seated) this.standRequested = true;
     this.flying = !this.flying;
     this.velocity.y = 0;
     this.onGround = false;
@@ -149,8 +285,40 @@ export class Player {
     if (!(dt > 0)) dt = 0;
     dt = Math.min(dt, MAX_DT);
 
-    this.state.yaw = wrapAngle(this.state.yaw + (input.look.yaw || 0));
-    this.state.pitch = clampPitch(this.state.pitch + (input.look.pitch || 0));
+    // Transition de caméra (s'asseoir / se relever) ; on peut regarder autour pendant ce temps.
+    if (this.camT < 1) this.camT = Math.min(1, this.camT + dt / SEAT_TRANSITION);
+    if (this.turning) {
+      this.lookTo.yaw = wrapAngle(this.lookTo.yaw + (input.look.yaw || 0));
+      this.lookTo.pitch = clampPitch(this.lookTo.pitch + (input.look.pitch || 0));
+      const e = smooth(this.camT);
+      this.state.yaw = wrapAngle(this.lookFrom.yaw + wrapAngle(this.lookTo.yaw - this.lookFrom.yaw) * e);
+      this.state.pitch = this.lookFrom.pitch + (this.lookTo.pitch - this.lookFrom.pitch) * e;
+      if (this.camT >= 1) this.turning = false;
+    } else {
+      this.state.yaw = wrapAngle(this.state.yaw + (input.look.yaw || 0));
+      this.state.pitch = clampPitch(this.state.pitch + (input.look.pitch || 0));
+    }
+
+    if (!input.jump) this.jumpLatch = false;
+    if (this.seated) {
+      const s = this.seatPose;
+      const moving = Math.abs(input.move.x || 0) > SEAT_MOVE_THRESHOLD || Math.abs(input.move.z || 0) > SEAT_MOVE_THRESHOLD;
+      const jump = input.jump && !this.jumpLatch;
+      // Meuble cassé (sa case n'est plus solide) : on se relève aussi.
+      if (this.standRequested || moving || jump || !world.isSolid(s.cx, s.cy, s.cz)) {
+        if (jump) this.jumpLatch = true;
+        this.standUp(world);
+      } else {
+        // Assis : aucune gravité, aucune collision (le joueur est « dans » la case du meuble).
+        this.velocity.x = this.velocity.y = this.velocity.z = 0;
+        this.onGround = true;
+        const p = this.state.position;
+        this.headInWater = !!world.isWater?.(p.x, p.y + this.eyeHeight, p.z);
+        this.inWater = false;
+        return;
+      }
+    }
+    this.jumpNow = input.jump && !this.jumpLatch;
 
     this.unstuck(world);
 
@@ -163,7 +331,7 @@ export class Player {
       this.unstuck(world);
     }
     const p = this.state.position;
-    this.headInWater = !!world.isWater?.(p.x, p.y + EYE_HEIGHT, p.z);
+    this.headInWater = !!world.isWater?.(p.x, p.y + this.eyeHeight, p.z);
     this.inWater = this.waterAt(world);
   }
 
@@ -192,9 +360,21 @@ export class Player {
   /** Comme getEyePosition(), sans allocation. */
   getEyePositionInto(out: Vec3): Vec3 {
     const p = this.state.position;
-    out.x = p.x;
-    out.y = p.y + EYE_HEIGHT;
-    out.z = p.z;
+    const x = p.x;
+    const y = p.y + this.eyeHeight;
+    const z = p.z;
+    if (this.camT < 1) {
+      // Transition douce depuis l'œil d'avant (s'asseoir, se coucher, se relever).
+      const e = smooth(this.camT);
+      const f = this.camFrom;
+      out.x = f.x + (x - f.x) * e;
+      out.y = f.y + (y - f.y) * e;
+      out.z = f.z + (z - f.z) * e;
+      return out;
+    }
+    out.x = x;
+    out.y = y;
+    out.z = z;
     return out;
   }
 
@@ -215,8 +395,8 @@ export class Player {
   }
 
   applyToCamera(camera: PerspectiveCamera): void {
-    const p = this.state.position;
-    camera.position.set(p.x, p.y + EYE_HEIGHT, p.z);
+    const e = this.getEyePositionInto(this.eyeScratch);
+    camera.position.set(e.x, e.y, e.z);
     camera.rotation.order = 'YXZ';
     camera.rotation.set(this.state.pitch, this.state.yaw, 0);
   }
@@ -237,10 +417,10 @@ export class Player {
     this.velocity.z = (-Math.sin(yaw) * mx - Math.cos(yaw) * mz) * speed;
 
     if (this.flying) {
-      this.velocity.y = ((input.jump ? 1 : 0) - (input.descend ? 1 : 0)) * FLY_SPEED;
+      this.velocity.y = ((this.jumpNow ? 1 : 0) - (input.descend ? 1 : 0)) * FLY_SPEED;
     } else if (wet) {
       let vy = this.velocity.y;
-      if (input.jump) vy += (SWIM_UP_SPEED - vy) * Math.min(1, h * 8); // nager vers le haut
+      if (this.jumpNow) vy += (SWIM_UP_SPEED - vy) * Math.min(1, h * 8); // nager vers le haut
       // Couler doucement : la gravité de l'eau ne dépasse jamais MAX_SINK_SPEED.
       else vy = Math.max(vy - WATER_GRAVITY * h, Math.min(vy, -MAX_SINK_SPEED));
       // Freinage de l'eau : chute amortie, élan vers le haut (saut dans la cascade) absorbé.
@@ -249,7 +429,7 @@ export class Player {
       this.velocity.y = vy;
       this.onGround = false;
     } else {
-      if (input.jump && this.onGround) {
+      if (this.jumpNow && this.onGround) {
         this.velocity.y = JUMP_VELOCITY;
         this.onGround = false;
       }
@@ -405,6 +585,11 @@ export class Player {
     // Rien trouvé (monde plein ?) : retour au point d'apparition.
     this.teleport(this.spawn);
   }
+}
+
+/** Courbe douce 0 → 1 (départ et arrivée lents). */
+function smooth(t: number): number {
+  return t * t * (3 - 2 * t);
 }
 
 function wrapAngle(a: number): number {

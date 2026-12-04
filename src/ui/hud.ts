@@ -72,6 +72,7 @@ export const BLOCK_LABELS_FR: Readonly<Record<BlockId, string>> = {
   [BlockId.Gate]: 'Portillon',
   [BlockId.Fence]: 'Barrière',
   [BlockId.Lava]: 'Lave',
+  [BlockId.Stool]: 'Tabouret',
 };
 
 /** Onglets de la palette : blocs et meubles (icônes seules, aria-label pour l'accessibilité). */
